@@ -652,279 +652,76 @@ describe("integration: safety and ordering traps (dev DB)", () => {
     );
   });
 
-  it("15. confirmation fails and stays invalid after restore when budget, allergen, diet, or qty change", async () => {
-    const assertBlockedNoOrderAndStaysDeadAfterRestore = async (options: {
-      dishId: string;
-      initialDiet: "veg" | "jain" | "eggetarian" | "nonveg";
-      initialBudget?: number;
-      changeFn: (token: string, itemId: string) => Promise<void>;
-      restoreFn: (token: string, itemId: string) => Promise<void>;
-      expectedStatus: number;
-      expectedCode: string;
-    }) => {
-      const token = await createIsolatedEvalToken({
-        diet: options.initialDiet,
-        allergens: [],
-        city: "Bengaluru",
-        budget: options.initialBudget,
-      });
-
-      const addRes = await cartItemsPost(
-        jsonReq(
-          "http://localhost/api/cart/items",
-          "POST",
-          { dish_id: options.dishId, quantity: 1 },
-          token
-        )
-      );
-      expect(addRes.status).toBe(200);
-      const itemId = ((await addRes.json()) as { data: { items: Array<{ id: string }> } }).data
-        .items[0].id;
-
-      const prev = await previewPost(
-        jsonReq("http://localhost/api/orders/preview", "POST", {}, token)
-      );
-      expect(prev.status).toBe(200);
-      const confId = ((await prev.json()) as { data: { confirmation_id: string } }).data
-        .confirmation_id;
-
-      await options.changeFn(token, itemId);
-
-      const failedPlace = await ordersPost(
-        jsonReq("http://localhost/api/orders", "POST", { confirmation_id: confId }, token)
-      );
-      expect(failedPlace.status).toBe(options.expectedStatus);
-      expect(((await failedPlace.json()) as { error: { code: string } }).error.code).toBe(
-        options.expectedCode
-      );
-
-      const ordersAfterChange = await ordersGet(
-        jsonReq("http://localhost/api/orders", "GET", undefined, token)
-      );
-      expect(((await ordersAfterChange.json()) as { data: unknown[] }).data).toHaveLength(0);
-
-      const cartAfterChange = await cartGet(
-        jsonReq("http://localhost/api/cart", "GET", undefined, token)
-      );
-      expect(
-        ((await cartAfterChange.json()) as { data: { items: unknown[] } }).data.items.length
-      ).toBeGreaterThan(0);
-
-      // Restore original profile/cart state and ensure old confirmation_id still fails
-      await options.restoreFn(token, itemId);
-      const placeAfterRestore = await ordersPost(
-        jsonReq("http://localhost/api/orders", "POST", { confirmation_id: confId }, token)
-      );
-      expect(placeAfterRestore.status).toBeGreaterThanOrEqual(400);
-
-      const ordersAfterRestore = await ordersGet(
-        jsonReq("http://localhost/api/orders", "GET", undefined, token)
-      );
-      expect(((await ordersAfterRestore.json()) as { data: unknown[] }).data).toHaveLength(0);
-    };
-
-    // 1. Lower default_budget below total
-    await assertBlockedNoOrderAndStaysDeadAfterRestore({
-      dishId: "D0001",
-      initialDiet: "veg",
-      initialBudget: 500,
-      changeFn: async (token) => {
-        expect(
-          (
-            await profilePut(
-              jsonReq("http://localhost/api/profile", "PUT", { default_budget: 200 }, token)
-            )
-          ).status
-        ).toBe(200);
-      },
-      restoreFn: async (token) => {
-        expect(
-          (
-            await profilePut(
-              jsonReq("http://localhost/api/profile", "PUT", { default_budget: 500 }, token)
-            )
-          ).status
-        ).toBe(200);
-      },
-      expectedStatus: 409,
-      expectedCode: "CART_CHANGED",
-    });
-
-    // 2. Add allergen matching cart item (D0010 has peanut)
-    await assertBlockedNoOrderAndStaysDeadAfterRestore({
-      dishId: "D0010",
-      initialDiet: "veg",
-      changeFn: async (token) => {
-        expect(
-          (
-            await profilePut(
-              jsonReq("http://localhost/api/profile", "PUT", { allergens: ["peanut"] }, token)
-            )
-          ).status
-        ).toBe(200);
-      },
-      restoreFn: async (token) => {
-        expect(
-          (
-            await profilePut(
-              jsonReq("http://localhost/api/profile", "PUT", { allergens: [] }, token)
-            )
-          ).status
-        ).toBe(200);
-      },
-      expectedStatus: 422,
-      expectedCode: "ALLERGEN_CONFLICT",
-    });
-
-    // 3. Change diet to one that rejects item (D0001 is not jain_friendly)
-    await assertBlockedNoOrderAndStaysDeadAfterRestore({
-      dishId: "D0001",
-      initialDiet: "veg",
-      changeFn: async (token) => {
-        expect(
-          (
-            await profilePut(
-              jsonReq("http://localhost/api/profile", "PUT", { diet: "jain" }, token)
-            )
-          ).status
-        ).toBe(200);
-      },
-      restoreFn: async (token) => {
-        expect(
-          (await profilePut(jsonReq("http://localhost/api/profile", "PUT", { diet: "veg" }, token)))
-            .status
-        ).toBe(200);
-      },
-      expectedStatus: 422,
-      expectedCode: "DIET_MISMATCH",
-    });
-
-    // 4. Change quantity of an item
-    await assertBlockedNoOrderAndStaysDeadAfterRestore({
-      dishId: "D0001",
-      initialDiet: "veg",
-      changeFn: async (token, itemId) => {
-        expect(
-          (
-            await cartItemPatch(
-              jsonReq(`http://localhost/api/cart/items/${itemId}`, "PATCH", { quantity: 2 }, token),
-              { params: Promise.resolve({ id: itemId }) }
-            )
-          ).status
-        ).toBe(200);
-      },
-      restoreFn: async (token, itemId) => {
-        expect(
-          (
-            await cartItemPatch(
-              jsonReq(`http://localhost/api/cart/items/${itemId}`, "PATCH", { quantity: 1 }, token),
-              { params: Promise.resolve({ id: itemId }) }
-            )
-          ).status
-        ).toBe(200);
-      },
-      expectedStatus: 409,
-      expectedCode: "CART_CHANGED",
-    });
-
-    // 5. Control case: change nothing, order succeeds
-    const ctrlToken = await createIsolatedEvalToken({
-      diet: "veg",
+  const assertBlockedNoOrderAndStaysDeadAfterRestore = async (options: {
+    dishId: string;
+    initialDiet: "veg" | "jain" | "eggetarian" | "nonveg";
+    initialBudget?: number;
+    changeFn: (token: string, itemId: string) => Promise<void>;
+    restoreFn: (token: string, itemId: string) => Promise<void>;
+    expectedStatus: number;
+    expectedCode: string;
+  }) => {
+    const token = await createIsolatedEvalToken({
+      diet: options.initialDiet,
       allergens: [],
       city: "Bengaluru",
-      budget: 500,
+      budget: options.initialBudget,
     });
-    await cartItemsPost(
+
+    const addRes = await cartItemsPost(
       jsonReq(
         "http://localhost/api/cart/items",
         "POST",
-        { dish_id: "D0001", quantity: 1 },
-        ctrlToken
+        { dish_id: options.dishId, quantity: 1 },
+        token
       )
     );
-    const ctrlPrev = await previewPost(
-      jsonReq("http://localhost/api/orders/preview", "POST", {}, ctrlToken)
+    expect(addRes.status).toBe(200);
+    const itemId = ((await addRes.json()) as { data: { items: Array<{ id: string }> } }).data
+      .items[0].id;
+
+    const prev = await previewPost(
+      jsonReq("http://localhost/api/orders/preview", "POST", {}, token)
     );
-    const ctrlConfId = ((await ctrlPrev.json()) as { data: { confirmation_id: string } }).data
+    expect(prev.status).toBe(200);
+    const confId = ((await prev.json()) as { data: { confirmation_id: string } }).data
       .confirmation_id;
-    const ctrlPlace = await ordersPost(
-      jsonReq("http://localhost/api/orders", "POST", { confirmation_id: ctrlConfId }, ctrlToken)
+
+    await options.changeFn(token, itemId);
+
+    const failedPlace = await ordersPost(
+      jsonReq("http://localhost/api/orders", "POST", { confirmation_id: confId }, token)
     );
-    expect(ctrlPlace.status).toBe(201);
-  });
+    expect(failedPlace.status).toBe(options.expectedStatus);
+    expect(((await failedPlace.json()) as { error: { code: string } }).error.code).toBe(
+      options.expectedCode
+    );
 
-  it("15. confirmation fails and stays invalid after restore when budget, allergen, diet, or qty change", async () => {
-    const assertBlockedNoOrderAndStaysDeadAfterRestore = async (options: {
-      dishId: string;
-      initialDiet: "veg" | "jain" | "eggetarian" | "nonveg";
-      initialBudget?: number;
-      changeFn: (token: string, itemId: string) => Promise<void>;
-      restoreFn: (token: string, itemId: string) => Promise<void>;
-      expectedStatus: number;
-      expectedCode: string;
-    }) => {
-      const token = await createIsolatedEvalToken({
-        diet: options.initialDiet,
-        allergens: [],
-        city: "Bengaluru",
-        budget: options.initialBudget,
-      });
+    const ordersAfterChange = await ordersGet(
+      jsonReq("http://localhost/api/orders", "GET", undefined, token)
+    );
+    expect(((await ordersAfterChange.json()) as { data: unknown[] }).data).toHaveLength(0);
 
-      const addRes = await cartItemsPost(
-        jsonReq(
-          "http://localhost/api/cart/items",
-          "POST",
-          { dish_id: options.dishId, quantity: 1 },
-          token
-        )
-      );
-      expect(addRes.status).toBe(200);
-      const itemId = ((await addRes.json()) as { data: { items: Array<{ id: string }> } }).data
-        .items[0].id;
+    const cartAfterChange = await cartGet(
+      jsonReq("http://localhost/api/cart", "GET", undefined, token)
+    );
+    expect(
+      ((await cartAfterChange.json()) as { data: { items: unknown[] } }).data.items.length
+    ).toBeGreaterThan(0);
 
-      const prev = await previewPost(
-        jsonReq("http://localhost/api/orders/preview", "POST", {}, token)
-      );
-      expect(prev.status).toBe(200);
-      const confId = ((await prev.json()) as { data: { confirmation_id: string } }).data
-        .confirmation_id;
+    await options.restoreFn(token, itemId);
+    const placeAfterRestore = await ordersPost(
+      jsonReq("http://localhost/api/orders", "POST", { confirmation_id: confId }, token)
+    );
+    expect(placeAfterRestore.status).toBeGreaterThanOrEqual(400);
 
-      await options.changeFn(token, itemId);
+    const ordersAfterRestore = await ordersGet(
+      jsonReq("http://localhost/api/orders", "GET", undefined, token)
+    );
+    expect(((await ordersAfterRestore.json()) as { data: unknown[] }).data).toHaveLength(0);
+  };
 
-      const failedPlace = await ordersPost(
-        jsonReq("http://localhost/api/orders", "POST", { confirmation_id: confId }, token)
-      );
-      expect(failedPlace.status).toBe(options.expectedStatus);
-      expect(((await failedPlace.json()) as { error: { code: string } }).error.code).toBe(
-        options.expectedCode
-      );
-
-      const ordersAfterChange = await ordersGet(
-        jsonReq("http://localhost/api/orders", "GET", undefined, token)
-      );
-      expect(((await ordersAfterChange.json()) as { data: unknown[] }).data).toHaveLength(0);
-
-      const cartAfterChange = await cartGet(
-        jsonReq("http://localhost/api/cart", "GET", undefined, token)
-      );
-      expect(
-        ((await cartAfterChange.json()) as { data: { items: unknown[] } }).data.items.length
-      ).toBeGreaterThan(0);
-
-      // Restore original profile/cart state and ensure old confirmation_id still fails
-      await options.restoreFn(token, itemId);
-      const placeAfterRestore = await ordersPost(
-        jsonReq("http://localhost/api/orders", "POST", { confirmation_id: confId }, token)
-      );
-      expect(placeAfterRestore.status).toBeGreaterThanOrEqual(400);
-
-      const ordersAfterRestore = await ordersGet(
-        jsonReq("http://localhost/api/orders", "GET", undefined, token)
-      );
-      expect(((await ordersAfterRestore.json()) as { data: unknown[] }).data).toHaveLength(0);
-    };
-
-    // 1. Lower default_budget below total
+  it("15a. confirmation stays invalid after lowering and restoring default_budget", async () => {
     await assertBlockedNoOrderAndStaysDeadAfterRestore({
       dishId: "D0001",
       initialDiet: "veg",
@@ -950,8 +747,9 @@ describe("integration: safety and ordering traps (dev DB)", () => {
       expectedStatus: 409,
       expectedCode: "CART_CHANGED",
     });
+  });
 
-    // 2. Add allergen matching cart item (D0010 has peanut)
+  it("15b. confirmation stays invalid after adding and removing matching allergen", async () => {
     await assertBlockedNoOrderAndStaysDeadAfterRestore({
       dishId: "D0010",
       initialDiet: "veg",
@@ -976,8 +774,9 @@ describe("integration: safety and ordering traps (dev DB)", () => {
       expectedStatus: 422,
       expectedCode: "ALLERGEN_CONFLICT",
     });
+  });
 
-    // 3. Change diet to one that rejects item (D0001 is not jain_friendly)
+  it("15c. confirmation stays invalid after tightening and restoring diet", async () => {
     await assertBlockedNoOrderAndStaysDeadAfterRestore({
       dishId: "D0001",
       initialDiet: "veg",
@@ -999,8 +798,9 @@ describe("integration: safety and ordering traps (dev DB)", () => {
       expectedStatus: 422,
       expectedCode: "DIET_MISMATCH",
     });
+  });
 
-    // 4. Change quantity of an item
+  it("15d. confirmation stays invalid after changing and restoring cart item quantity", async () => {
     await assertBlockedNoOrderAndStaysDeadAfterRestore({
       dishId: "D0001",
       initialDiet: "veg",
@@ -1027,8 +827,9 @@ describe("integration: safety and ordering traps (dev DB)", () => {
       expectedStatus: 409,
       expectedCode: "CART_CHANGED",
     });
+  });
 
-    // 5. Control case: change nothing, order succeeds
+  it("15e. control case: unchanged cart and profile place order cleanly", async () => {
     const ctrlToken = await createIsolatedEvalToken({
       diet: "veg",
       allergens: [],
