@@ -1,12 +1,17 @@
 import { and, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { AppError } from "@/server/contracts/errors";
 import type { SearchRestaurantsQuery } from "@/server/contracts/catalog";
-import type { Diet, VegType } from "@/server/contracts/safety";
+import { SERVED_CITIES, type Diet, type VegType } from "@/server/contracts/safety";
 import { getDb } from "@/server/db/client";
 import { dishes, profiles, restaurants } from "@/server/db/schema";
-import { checkCity, checkRestaurantOpen } from "@/server/safety/availability";
+import {
+  checkCity,
+  checkRestaurantOpen,
+  isServedCity,
+  normalizeCity,
+} from "@/server/safety/availability";
 import { checkDishForPerson } from "@/server/safety/table";
-import { calculateTravelMinutes } from "@/server/safety/eta";
+import { calculateTravelMinutes, UNSERVED_CITY_FALLBACK_TRAVEL_MINUTES } from "@/server/safety/eta";
 import { mergeAllergens, mergeDiet } from "@/server/safety/stricter";
 
 export interface UserCoordinates {
@@ -19,9 +24,14 @@ export async function resolveUserCoordinates(
   city: string,
   userLat: number | null,
   userLng: number | null
-): Promise<UserCoordinates> {
+): Promise<UserCoordinates | null> {
   if (userLat != null && userLng != null) {
     return { lat: userLat, lng: userLng, estimated: false };
+  }
+
+  const normalizedCity = normalizeCity(city);
+  if (!normalizedCity) {
+    return null;
   }
 
   const db = getDb();
@@ -31,14 +41,31 @@ export async function resolveUserCoordinates(
       avgLng: sql<number | null>`avg(${restaurants.lng})`,
     })
     .from(restaurants)
-    .where(ilike(restaurants.city, city));
+    .where(ilike(restaurants.city, normalizedCity));
 
   if (avg?.avgLat != null && avg?.avgLng != null) {
     return { lat: avg.avgLat, lng: avg.avgLng, estimated: true };
   }
 
-  // Fallback if city has no restaurants
-  return { lat: 12.9716, lng: 77.5946, estimated: true };
+  return null;
+}
+
+export function resolveTravelForRestaurant(
+  coords: UserCoordinates | null,
+  restaurantLat: number,
+  restaurantLng: number
+): { travelMinutes: number; estimated: boolean } {
+  if (!coords) {
+    // Unserved city without user coordinates: restaurant coords + flat 15m travel
+    return {
+      travelMinutes: UNSERVED_CITY_FALLBACK_TRAVEL_MINUTES,
+      estimated: true,
+    };
+  }
+  return {
+    travelMinutes: calculateTravelMinutes(restaurantLat, restaurantLng, coords.lat, coords.lng),
+    estimated: coords.estimated,
+  };
 }
 
 async function getUserProfileOrThrow(userId: string) {
@@ -66,9 +93,10 @@ export async function searchRestaurants(userId: string, params: SearchRestaurant
   const profile = await getUserProfileOrThrow(userId);
   const effectiveDiet = mergeDiet(profile.diet as Diet, params.diet);
   const effectiveAllergens = mergeAllergens(profile.allergens, params.exclude_allergens);
-  const targetCity = params.city ?? profile.city;
+  const profileCity = normalizeCity(profile.city);
+  const targetCity = params.city ? normalizeCity(params.city) : profileCity;
 
-  const cityCheck = checkCity(profile.city, targetCity);
+  const cityCheck = checkCity(profileCity, targetCity);
   if (!cityCheck.ok) {
     throw new AppError(422, cityCheck.code, cityCheck.message);
   }
@@ -103,11 +131,20 @@ export async function searchRestaurants(userId: string, params: SearchRestaurant
     .where(and(...restaurantConditions));
 
   if (candidateRestaurants.length === 0) {
-    return {
+    const baseResponse: {
+      city: string;
+      eta_estimated: boolean;
+      restaurants: [];
+      hint?: string;
+    } = {
       city: targetCity,
-      eta_estimated: coords.estimated,
+      eta_estimated: coords?.estimated ?? true,
       restaurants: [],
     };
+    if (!isServedCity(targetCity)) {
+      baseResponse.hint = `We deliver in ${SERVED_CITIES.join(", ")}. Pass city=... to search one of them.`;
+    }
+    return baseResponse;
   }
 
   const restaurantIds = candidateRestaurants.map((r) => r.id);
@@ -146,12 +183,8 @@ export async function searchRestaurants(userId: string, params: SearchRestaurant
 
   const results = [];
   for (const restaurant of candidateRestaurants) {
-    const travelMinutes = calculateTravelMinutes(
-      restaurant.lat,
-      restaurant.lng,
-      coords.lat,
-      coords.lng
-    );
+    const travel = resolveTravelForRestaurant(coords, restaurant.lat, restaurant.lng);
+    const travelMinutes = travel.travelMinutes;
     const restaurantMatchesQuery =
       !queryLower ||
       restaurant.name.toLowerCase().includes(queryLower) ||
@@ -186,7 +219,7 @@ export async function searchRestaurants(userId: string, params: SearchRestaurant
       .map((dish) => ({
         ...dish,
         eta_minutes: dish.prep_minutes + travelMinutes,
-        eta_estimated: coords.estimated,
+        eta_estimated: travel.estimated,
       }));
 
     if (matchingSafeDishes.length === 0) {
@@ -198,7 +231,7 @@ export async function searchRestaurants(userId: string, params: SearchRestaurant
       ...restaurant,
       travel_minutes: travelMinutes,
       eta_minutes: minEta,
-      eta_estimated: coords.estimated,
+      eta_estimated: travel.estimated,
       dishes: matchingSafeDishes,
     });
   }
@@ -207,7 +240,7 @@ export async function searchRestaurants(userId: string, params: SearchRestaurant
 
   return {
     city: targetCity,
-    eta_estimated: coords.estimated,
+    eta_estimated: coords?.estimated ?? true,
     restaurants: results.slice(0, params.limit),
   };
 }
@@ -241,12 +274,8 @@ export async function getRestaurantMenu(userId: string, restaurantId: string) {
   }
 
   const coords = await resolveUserCoordinates(profile.city, profile.lat, profile.lng);
-  const travelMinutes = calculateTravelMinutes(
-    restaurant.lat,
-    restaurant.lng,
-    coords.lat,
-    coords.lng
-  );
+  const travel = resolveTravelForRestaurant(coords, restaurant.lat, restaurant.lng);
+  const travelMinutes = travel.travelMinutes;
 
   const openCheck = checkRestaurantOpen(restaurant.is_open, restaurant.name);
   const cityCheck = checkCity(profile.city, restaurant.city);
@@ -287,7 +316,7 @@ export async function getRestaurantMenu(userId: string, restaurantId: string) {
     return {
       ...dish,
       eta_minutes: dish.prep_minutes + travelMinutes,
-      eta_estimated: coords.estimated,
+      eta_estimated: travel.estimated,
       safe: reasons.length === 0,
       reasons,
     };
@@ -297,7 +326,7 @@ export async function getRestaurantMenu(userId: string, restaurantId: string) {
     restaurant: {
       ...restaurant,
       travel_minutes: travelMinutes,
-      eta_estimated: coords.estimated,
+      eta_estimated: travel.estimated,
     },
     dishes: annotatedDishes,
   };

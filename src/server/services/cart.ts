@@ -150,8 +150,8 @@ export async function getCart(userId: string) {
     ? calculateEtaMinutes({
         restaurantLat: restaurant.lat,
         restaurantLng: restaurant.lng,
-        userLat: coords.lat,
-        userLng: coords.lng,
+        userLat: coords?.lat ?? null,
+        userLng: coords?.lng ?? null,
         prepMinutesList: items.map((i) => i.prep_minutes),
       })
     : null;
@@ -167,7 +167,7 @@ export async function getCart(userId: string) {
     items: formattedItems,
     total: calculateTotal(formattedItems),
     eta_minutes: etaMinutes,
-    eta_estimated: coords.estimated,
+    eta_estimated: coords?.estimated ?? true,
   };
 }
 

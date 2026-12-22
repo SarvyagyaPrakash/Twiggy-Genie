@@ -4,6 +4,7 @@ import type { Diet } from "@/server/contracts/safety";
 import { getDb } from "@/server/db/client";
 import { profiles } from "@/server/db/schema";
 import { normalizeAllergens } from "@/server/safety/allergens";
+import { requireServedCity } from "@/server/safety/availability";
 
 export async function getProfile(userId: string) {
   const db = getDb();
@@ -63,7 +64,7 @@ export async function updateProfile(
   };
 
   if (input.name !== undefined) updates.name = input.name;
-  if (input.city !== undefined) updates.city = input.city;
+  if (input.city !== undefined) updates.city = requireServedCity(input.city);
   if (input.address_line !== undefined) updates.addressLine = input.address_line;
   if (input.lat !== undefined) updates.lat = input.lat;
   if (input.lng !== undefined) updates.lng = input.lng;

@@ -1,6 +1,8 @@
 const EARTH_RADIUS_KM = 6371;
 const SPEED_KM_PER_HOUR = 20;
 
+export const UNSERVED_CITY_FALLBACK_TRAVEL_MINUTES = 15;
+
 function toRadians(deg: number): number {
   return (deg * Math.PI) / 180;
 }
@@ -28,11 +30,15 @@ export function calculateTravelMinutes(
 export function calculateEtaMinutes(input: {
   restaurantLat: number;
   restaurantLng: number;
-  userLat: number;
-  userLng: number;
+  userLat: number | null;
+  userLng: number | null;
   prepMinutesList: readonly number[];
+  fallbackTravelMinutes?: number;
 }): number {
   const maxPrep = input.prepMinutesList.length > 0 ? Math.max(...input.prepMinutesList) : 0;
+  if (input.userLat == null || input.userLng == null) {
+    return maxPrep + (input.fallbackTravelMinutes ?? UNSERVED_CITY_FALLBACK_TRAVEL_MINUTES);
+  }
   const travel = calculateTravelMinutes(
     input.restaurantLat,
     input.restaurantLng,

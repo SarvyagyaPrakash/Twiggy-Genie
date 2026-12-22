@@ -240,8 +240,8 @@ async function evaluateCartForOrder(
   const etaMinutes = calculateEtaMinutes({
     restaurantLat: restaurant.lat,
     restaurantLng: restaurant.lng,
-    userLat: coords.lat,
-    userLng: coords.lng,
+    userLat: coords?.lat ?? null,
+    userLng: coords?.lng ?? null,
     prepMinutesList: items.map((i) => i.prepMinutes),
   });
 
@@ -280,7 +280,7 @@ async function evaluateCartForOrder(
     items,
     total,
     etaMinutes,
-    etaEstimated: coords.estimated,
+    etaEstimated: coords?.estimated ?? true,
     addressSnapshot,
     cartHash,
     safetyReceipt,

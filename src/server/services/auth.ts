@@ -5,6 +5,7 @@ import type { Diet } from "@/server/contracts/safety";
 import { getDb } from "@/server/db/client";
 import { loginAttempts, profiles, tokens, users } from "@/server/db/schema";
 import { normalizeAllergens } from "@/server/safety/allergens";
+import { normalizeCity, requireServedCity } from "@/server/safety/availability";
 import {
   generateRandomToken,
   hashPassword,
@@ -155,6 +156,8 @@ export async function signupUser(input: {
   const tokenHash = hashWithAuthSecret(rawToken);
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
+  const normalizedCity = input.city !== undefined ? requireServedCity(input.city) : "Bengaluru";
+
   const db = getDb();
 
   const [existing] = await db
@@ -186,7 +189,7 @@ export async function signupUser(input: {
       .values({
         userId: user.id,
         name: input.name ?? "",
-        city: input.city ?? "Bengaluru",
+        city: normalizedCity,
         addressLine: input.address_line ?? "",
         lat: input.lat ?? null,
         lng: input.lng ?? null,
@@ -284,6 +287,7 @@ export async function createEvalToken(input: {
   budget?: number | null;
 }): Promise<{ token: string }> {
   const normalizedAllergens = normalizeAllergens(input.allergens ?? []);
+  const normalizedCity = normalizeCity(input.city);
   const rawToken = generateRandomToken();
   const tokenHash = hashWithAuthSecret(rawToken);
   const db = getDb();
@@ -301,8 +305,8 @@ export async function createEvalToken(input: {
     await tx.insert(profiles).values({
       userId: user.id,
       name: "Eval User",
-      city: input.city,
-      addressLine: `${input.city} Eval Address`,
+      city: normalizedCity,
+      addressLine: `${normalizedCity || "Eval"} Eval Address`,
       lat: null,
       lng: null,
       diet: input.diet,
