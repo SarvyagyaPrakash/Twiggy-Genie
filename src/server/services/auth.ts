@@ -116,6 +116,18 @@ export async function requireUser(request?: Request): Promise<AuthenticatedUser>
   };
 }
 
+export async function requireSessionUser(request?: Request): Promise<AuthenticatedUser> {
+  const user = await requireUser(request);
+  if (user.authKind !== "session") {
+    throw new AppError(
+      401,
+      "UNAUTHORIZED",
+      "Session cookie authentication is required to manage tokens."
+    );
+  }
+  return user;
+}
+
 export function assertOriginForCookieWrite(request: Request, authKind: "session" | "bearer"): void {
   if (authKind !== "session") {
     return;
