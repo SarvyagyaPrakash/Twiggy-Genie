@@ -231,3 +231,17 @@
 - **1 question a judge might ask:**
   1. _Why did we use Postgres `clock_timestamp()` instead of `new Date()` when comparing `confirmations.createdAt` with `profiles.updatedAt` and `carts.updatedAt`?_
      To avoid clock skew between the serverless Node process and the Neon Postgres database server.
+
+## Fix Round STEP 5 — Read-Only Counting Script
+
+- **What we changed:**
+  We added [db-counts.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/scripts/db-counts.ts), wired `npm run db:counts` in [package.json](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/package.json), and added a read-only static guard test in [db-counts.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/db-counts.test.ts).
+- **Why:**
+  We need a safe, repeatable way to inspect row counts, min/max dishes per restaurant, table names, demo user count, and applied migrations on empty, dev, and production databases without writing anything or printing connection strings.
+- **How it works:**
+  The script loads `.env.local` only when `DATABASE_URL` is unset in the shell, queries Postgres via `getDb()` using only `SELECT` statements, and prints one JSON object. `db-counts.test.ts` reads the script source and asserts that no write or DDL SQL keywords appear anywhere in it.
+- **How I can check it:**
+  Run `npm run db:counts` on dev and `npm run test:unit`.
+- **1 question a judge might ask:**
+  1. _Why must `scripts/db-counts.ts` check `to_regclass('drizzle.__drizzle_migrations')` before counting migrations?_
+     So if someone runs `npm run db:counts` against a brand-new empty database before migrations run, it reports `0` instead of crashing on a missing schema/table.
