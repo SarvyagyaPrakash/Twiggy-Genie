@@ -401,3 +401,19 @@
      So the exact same script runs safely against both a local server and the deployed Vercel URL without needing production database credentials.
   2. _Why did scenario 23 need a second open Bengaluru restaurant instead of a random dish ID from another restaurant?_
      If the second dish is in a different city, `checkCity` rejects it with `NOT_IN_YOUR_CITY` before the single-restaurant cart conflict check (`CART_OTHER_RESTAURANT`) runs.
+
+## Part 2 STEP 9 — `/connect` Page, `docs/MCP.md`, `README.md`, and `ARCHITECTURE.md`
+
+- **What we made:**
+  We built the signed-in `/connect` page in [page.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/app/connect/page.tsx) with a header link in [AppHeader.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/AppHeader.tsx), wrote [MCP.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/docs/MCP.md) (12-tool reference, Mermaid confirmation sequence diagram, curl token guide, client setups), and updated [README.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/README.md) and [ARCHITECTURE.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/ARCHITECTURE.md).
+- **Why we need it:**
+  Users need an accessible UI to create and revoke MCP tokens and copy client configs without pasting secrets into config files, and evaluators need clear documentation of the MCP architecture, trade-offs, and limits.
+- **How it works:**
+  `/connect` fetches `GET /api/tokens`, lets signed-in users create labeled tokens (showing plaintext once with a Copy button) or revoke them, and renders copy-ready configs for MCP Inspector, Cursor, Claude Desktop (`mcp-remote`), and Claude Code using `$TWIGGY_TOKEN` env vars.
+- **How I can check it:**
+  Run `npm run format:check && npm run lint && npm run typecheck && npm run build`, and visit `/connect` after logging in.
+- **2 questions a judge might ask:**
+  1. _Why does `/connect` use `$TWIGGY_TOKEN` environment variables in client snippets instead of pasting the token directly?_
+     Keeping tokens in shell environment variables prevents secrets from being committed into `.cursor/mcp.json` or Claude Desktop config files.
+  2. _Why is `Access-Control-Allow-Origin: *` safe on `/mcp` even though `/connect` uses strict `Origin` checks?_
+     `/connect` and `/api/tokens` use browser session cookies (vulnerable to CSRF without `Origin` checks), whereas `/mcp` ignores cookies completely and accepts only explicit `Authorization: Bearer` headers.
