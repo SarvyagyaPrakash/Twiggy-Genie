@@ -872,4 +872,29 @@ describe("integration: safety and ordering traps (dev DB)", () => {
     const body = (await blocked.json()) as { error: { code: string } };
     expect(body.error.code).toBe("OVER_MAX_ETA");
   });
+
+  it("17. blocked addCartItem returns up to 3 safe alternatives in error details", async () => {
+    const token = await createIsolatedEvalToken({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 1000,
+    });
+    const blocked = await cartItemsPost(
+      jsonReq("http://localhost/api/cart/items", "POST", { dish_id: "D0010", quantity: 1 }, token)
+    );
+    expect(blocked.status).toBe(422);
+    const body = (await blocked.json()) as {
+      error: {
+        code: string;
+        details: { alternatives?: Array<{ dish_id: string; allergens: string[] }> };
+      };
+    };
+    expect(body.error.code).toBe("ALLERGEN_CONFLICT");
+    expect(body.error.details.alternatives?.length).toBeGreaterThan(0);
+    expect(body.error.details.alternatives?.length).toBeLessThanOrEqual(3);
+    for (const alt of body.error.details.alternatives ?? []) {
+      expect(alt.allergens).not.toContain("peanut");
+    }
+  });
 });
