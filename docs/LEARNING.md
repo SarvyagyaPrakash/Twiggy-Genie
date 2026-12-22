@@ -337,3 +337,19 @@
      To keep tool responses compact (well under 6 KB for LLM context windows) and to prevent prompt-injection text stored in `restaurants.description` from ever reaching the model.
   2. _How does `suggestAlternatives()` rank safe replacement dishes when a dish is blocked?_
      It filters out any dish failing `checkDishForTable` for the owner and table members, then sorts same `veg_type` group first, closest price to the blocked dish, and highest rating, returning at most 3 items.
+
+## Part 2 STEP 5 — Cart Mutation Tools & Safe Alternatives
+
+- **What we made:**
+  We updated `addCartItem` in [cart.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/cart.ts) to attach up to 3 safe `alternatives` in error details when blocked by allergen/diet, added `updateCartDishQuantity` (where `0` removes the item) and `removeCartDish`, registered `add_to_cart`, `update_cart_item`, `remove_from_cart`, and `clear_cart` in [cart.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/mcp/tools/cart.ts), and added integration test #17.
+- **Why we need it:**
+  AI assistants need safe cart-editing tools so multi-turn changes ("make it two", "remove the dosa", "clear cart") go through Part 1's safety checks and automatically offer safe replacements instead of leaving the user at a dead end.
+- **How it works:**
+  All 4 tools wrap Part 1 cart services with `wrapMcpTool`, reuse `viewCartOutputSchema`, accept sloppy aliases (`dishId`, `item_id`, `qty`) without changing `tools/list`, and set `idempotentHint: true` on update/remove/clear. When `addCartItem` blocks an unsafe dish, `details.alternatives` carries up to 3 verified safe dishes from the same restaurant.
+- **How I can check it:**
+  Run `npm run test` (all 50 unit + 23 integration tests pass) and `npm run build`.
+- **2 questions a judge might ask:**
+  1. _Why does `add_to_cart` set `idempotentHint: false` while `update_cart_item`, `remove_from_cart`, and `clear_cart` set `idempotentHint: true`?_
+     Calling `add_to_cart` twice increases the item quantity twice, whereas setting quantity to `N`, removing a dish, or clearing the cart produces the same state if retried.
+  2. _How does `update_cart_item` handle `quantity: 0` and dish IDs vs cart line UUIDs?_
+     `updateCartDishQuantity` resolves either `dish_id` or a cart line UUID to the user's cart item, deletes the row (and clears `carts.restaurant_id` if empty) when `quantity === 0`, and otherwise re-validates safety before updating.
