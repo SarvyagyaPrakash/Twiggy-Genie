@@ -5,6 +5,8 @@ export default defineConfig({
   test: {
     environment: "node",
     passWithNoTests: true,
+    testTimeout: 30000,
+    hookTimeout: 30000,
   },
   resolve: {
     alias: {

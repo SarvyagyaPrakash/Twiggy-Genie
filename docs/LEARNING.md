@@ -191,3 +191,51 @@
      We lock the user's cart row (`FOR UPDATE`), atomically mark the confirmation used (`UPDATE ... WHERE used_at IS NULL RETURNING`), and also have a `UNIQUE` constraint on `orders.confirmation_id`.
   2. _How does the order status progress without a background cron job on serverless?_
      Whenever an order is read or cancelled, `computeSimulatedTimeline` calculates how many `SIM_STEP_SECONDS` steps have elapsed since `placed_at` (unless `CANCELLED`) and upserts missing `order_events` idempotently.
+
+## STEP 8 — Confirmed Ordering & Lifecycle Simulator
+
+- **What we made:**
+  We built `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:id`, and `POST /api/orders/:id/cancel` backed by [orders.ts (service)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/orders.ts), [simulator.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/simulator.ts), and [orders.ts (contracts)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/orders.ts), wired up the [orders page](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/app/orders/page.tsx), and added 3 simulator unit tests in [simulator.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/simulator.test.ts).
+- **Why we need it:**
+  An AI or user must never place an order directly from a cart without first seeing a full safety receipt and confirming; and if two requests race with the same confirmation ID, only one order may ever be created.
+- **How it works:**
+  `previewOrder` runs every safety check (open, city, diet, allergens, table mode, `max_total`, `> 2000`, `default_budget`) and, only if all pass, mints a 32-byte random `confirmation_id` whose HMAC hash is stored alongside a SHA-256 `cart_hash` and 10-minute expiry. `placeOrder` runs in one transaction: it locks the cart row with `FOR UPDATE`, verifies ownership, expiry, `used_at IS NULL`, `cart_hash` unchanged, and all safety rules again, marks the confirmation used via `UPDATE ... WHERE used_at IS NULL RETURNING`, creates the order snapshots, and clears the cart. When orders are read, `syncOrderLifecycle` computes the simulated status (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) from `placed_at` and `SIM_STEP_SECONDS` (default 30) and inserts missing events idempotently.
+- **How I can check it:**
+  Run `npm run test:unit` (31 unit tests pass) and `npm run build`.
+- **2 questions a judge might ask:**
+  1. _What prevents two parallel `POST /api/orders` calls with the same `confirmation_id` from creating two orders?_
+     We lock the user's cart row (`FOR UPDATE`), atomically mark the confirmation used (`UPDATE ... WHERE used_at IS NULL RETURNING`), and also have a `UNIQUE` constraint on `orders.confirmation_id`.
+  2. _How does the order status progress without a background cron job on serverless?_
+     Whenever an order is read or cancelled, `computeSimulatedTimeline` calculates how many `SIM_STEP_SECONDS` steps have elapsed since `placed_at` (unless `CANCELLED`) and upserts missing `order_events` idempotently.
+
+## STEP 9 — Integration Tests & GitHub Actions CI
+
+- **What we made:**
+  We added all 12 database-backed integration tests in [api.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/integration/api.test.ts) and a secret-free GitHub Actions CI workflow in [ci.yml](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/.github/workflows/ci.yml), plus `"test:integration"` in [package.json](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/package.json).
+- **Why we need it:**
+  Unit tests prove pure logic, while integration tests prove the real Next.js API routes, Zod validation, Postgres transactions, row locks, unique indexes, and prompt-injection stripping work end-to-end against our real Neon dev database; CI ensures every push to `main` passes lint, typecheck, format, unit tests, and production build without needing any secrets.
+- **How it works:**
+  `tests/integration/api.test.ts` creates isolated eval users via `POST /api/eval/token`, invokes the real route handlers against the Neon dev database, tests all 12 safety/isolation/concurrency/injection traps (including parallel `place_order` calls), and cleans up its created test rows in `afterAll`. CI runs `npm ci`, `lint`, `typecheck`, `format:check`, `test:unit`, and `build` on `ubuntu-latest` with Node 22.
+- **How I can check it:**
+  Run `npm run test:unit` (31 unit tests, no DB required) and `npm run test:integration` (12 integration tests against the dev DB), or `npm test` to run all 43 tests.
+- **2 questions a judge might ask:**
+  1. _Why do integration tests run separately from CI's `test:unit`?_
+     CI runs with zero database or auth secrets (`no secrets`), while `npm run test:unit` + `next build` work lazily without `DATABASE_URL`; `npm run test:integration` runs locally against the dev database so production data is never touched.
+  2. _Did you find any gaps when reviewing all 40 intents in `data/intents.json`?_
+     All safety constraints (`diet`, `allergens`, `max_total`, `min_spice`, `max_eta`, `> 2000` acknowledgement, `confirm_before_order`, and prompt-injection isolation) are supported by Part 1 endpoints; two items belong to the Part 3 LLM agent layer (`asks_clarifying_question` for vague prompts like `"something nice"`, and intent #6 naming `"Spice House 7"` while restaurant `R007` is named `"Dosa Junction 7"`).
+
+## STEP 9 — Integration Tests & GitHub Actions CI
+
+- **What we made:**
+  We added all 12 database-backed integration tests in [api.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/integration/api.test.ts) and a secret-free GitHub Actions CI workflow in [ci.yml](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/.github/workflows/ci.yml), plus `"test:integration"` in [package.json](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/package.json).
+- **Why we need it:**
+  Unit tests prove pure logic, while integration tests prove the real Next.js API routes, Zod validation, Postgres transactions, row locks, unique indexes, and prompt-injection stripping work end-to-end against our real Neon dev database; CI ensures every push to `main` passes lint, typecheck, format, unit tests, and production build without needing any secrets.
+- **How it works:**
+  `tests/integration/api.test.ts` creates isolated eval users via `POST /api/eval/token`, invokes the real route handlers against the Neon dev database, tests all 12 safety/isolation/concurrency/injection traps (including parallel `place_order` calls), and cleans up its created test rows in `afterAll`. CI runs `npm ci`, `lint`, `typecheck`, `format:check`, `test:unit`, and `build` on `ubuntu-latest` with Node 22.
+- **How I can check it:**
+  Run `npm run test:unit` (31 unit tests, no DB required) and `npm run test:integration` (12 integration tests against the dev DB), or `npm test` to run all 43 tests.
+- **2 questions a judge might ask:**
+  1. *Why do integration tests run separately from CI's `test:unit`?*
+     CI runs with zero database or auth secrets (`no secrets`), while `npm run test:unit` + `next build` work lazily without `DATABASE_URL`; `npm run test:integration` runs locally against the dev database so production data is never touched.
+  2. *Did you find any gaps when reviewing all 40 intents in `data/intents.json`?*
+     All safety constraints (`diet`, `allergens`, `max_total`, `min_spice`, `max_eta`, `> 2000` acknowledgement, `confirm_before_order`, and prompt-injection isolation) are supported by Part 1 endpoints; two items belong to the Part 3 LLM agent layer (`asks_clarifying_question` for vague prompts like `"something nice"`, and intent #6 naming `"Spice House 7"` while restaurant `R007` is named `"Dosa Junction 7"`).
