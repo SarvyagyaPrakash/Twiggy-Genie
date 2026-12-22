@@ -95,3 +95,35 @@
      Because Vercel serverless functions are stateless and ephemeral — an in-memory counter resets across invocations and instances.
   2. _Why do you hash tokens with HMAC-SHA256 instead of storing raw tokens?_
      So even if someone reads the `tokens` table, they cannot hijack active sessions or bearer tokens.
+
+## STEP 5 — Auth, Profiles, Eval Token & UI Pages
+
+- **What we made:**
+  We built password + session-cookie authentication (`/api/auth/signup`, `/api/auth/login`, `/api/auth/logout`), `POST /api/eval/token` (returning `{"token":"..."}` with a bearer token valid until 28 Feb 2027), `GET`/`PUT /api/profile`, centralized `requireUser()` + `assertOriginForCookieWrite()` + DB-backed failed-login rate limiting (`login_attempts`), and the UI pages (`/signup`, `/login`, `/profile`, `/orders`, plus a shared header on `/`).
+- **Why we need it:**
+  Both human users (via browser session cookies) and automated judge scripts (via `POST /api/eval/token` + `Authorization: Bearer`) need isolated accounts with stored diet, allergen, city, and budget preferences.
+- **How it works:**
+  Every token (session or bearer) is generated from 32 random bytes and stored only as an HMAC-SHA256 hash using `AUTH_SECRET` ([crypto.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/crypto.ts)). `requireUser()` in [auth.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/auth.ts) validates either a Bearer header or `HttpOnly` `SameSite=Lax` cookie in one place, and `assertOriginForCookieWrite()` blocks cross-site cookie writes.
+- **How I can check it:**
+  Run `npm run lint && npm run typecheck && npm run test && npm run build`, or visit `/signup` and `/profile` locally.
+- **2 questions a judge might ask:**
+  1. _Why do you store failed login attempts in Postgres instead of an in-memory Map?_
+     Because Vercel serverless functions are stateless and ephemeral — an in-memory counter resets across invocations and instances.
+  2. _Why do you hash tokens with HMAC-SHA256 instead of storing raw tokens?_
+     So even if someone reads the `tokens` table, they cannot hijack active sessions or bearer tokens.
+
+## STEP 6 — Restaurant Search & Menu with ETA
+
+- **What we made:**
+  We built `GET /api/restaurants/search` and `GET /api/restaurants/:id/menu` backed by [catalog.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/catalog.ts) and [catalog.ts (contracts)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/catalog.ts).
+- **Why we need it:**
+  Users and AI agents need to search open restaurants in their city, filter by cuisine, dish query, diet, allergens, price, spice, rating, and ETA, and inspect any restaurant's full menu with clear `safe` and `reasons` flags — without ever seeing untrusted `description` text.
+- **How it works:**
+  `searchRestaurants` merges the user's profile restrictions with query filters using "stricter wins" (`mergeDiet`, `mergeAllergens`), excludes closed restaurants (`is_open = false`), explicitly selects restaurant columns (never `select *`, never `description`), calculates Haversine travel time (falling back to city-average coordinates with `eta_estimated = true` when a user has no `lat`/`lng`), and returns each restaurant with its best matching safe dishes. `getRestaurantMenu` returns all dishes for `:id` annotated with `safe: boolean` and `reasons: string[]`.
+- **How I can check it:**
+  Run `npm run lint && npm run typecheck && npm run test && npm run build`, or call `GET /api/restaurants/R001/menu` with a Bearer token from `POST /api/eval/token`.
+- **2 questions a judge might ask:**
+  1. _How do you guarantee restaurant prompt injections never leak in search or menu?_
+     We never use `select *` on `restaurants`; every Drizzle `.select({...})` explicitly omits `description`.
+  2. _How is ETA calculated for eval users who have no `lat`/`lng`?_
+     `resolveUserCoordinates` averages `lat`/`lng` of all restaurants in the user's city and sets `eta_estimated: true`.
