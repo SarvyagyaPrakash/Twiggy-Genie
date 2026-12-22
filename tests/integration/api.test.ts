@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { POST as evalTokenPost } from "@/app/api/eval/token/route";
+import { POST as signupPost } from "@/app/api/auth/signup/route";
 import { GET as menuGet } from "@/app/api/restaurants/[id]/menu/route";
 import { GET as searchGet } from "@/app/api/restaurants/search/route";
 import { DELETE as cartDelete, GET as cartGet } from "@/app/api/cart/route";
@@ -10,7 +11,7 @@ import { DELETE as cartItemDelete, PATCH as cartItemPatch } from "@/app/api/cart
 import { POST as previewPost } from "@/app/api/orders/preview/route";
 import { GET as ordersGet, POST as ordersPost } from "@/app/api/orders/route";
 import { GET as orderDetailGet } from "@/app/api/orders/[id]/route";
-import { PUT as profilePut } from "@/app/api/profile/route";
+import { GET as profileGet, PUT as profilePut } from "@/app/api/profile/route";
 import { getDb, getPool } from "@/server/db/client";
 import { confirmations, tokens, users } from "@/server/db/schema";
 import { hashWithAuthSecret } from "@/server/services/crypto";
@@ -557,5 +558,97 @@ describe("integration: safety and ordering traps (dev DB)", () => {
       jsonReq("http://localhost/api/orders", "GET", undefined, token)
     );
     expect(((await ordersRes.json()) as { data: unknown[] }).data).toHaveLength(0);
+  });
+
+  it("14. city normalization, UNSERVED_CITY, search hint, and Goa menu ETA", async () => {
+    for (const [rawCity, expectedCity] of [
+      ["Bangalore", "Bengaluru"],
+      [" mumbai ", "Mumbai"],
+      ["Goa", "Goa"],
+    ] as const) {
+      const tokRes = await evalTokenPost(
+        jsonReq("http://localhost/api/eval/token", "POST", {
+          diet: "veg",
+          allergens: [],
+          city: rawCity,
+        })
+      );
+      expect(tokRes.status).toBe(200);
+      const tokBody = (await tokRes.json()) as Record<string, unknown>;
+      expect(Object.keys(tokBody)).toEqual(["token"]);
+      const tok = tokBody.token as string;
+
+      const db = getDb();
+      const [row] = await db
+        .select({ userId: tokens.userId })
+        .from(tokens)
+        .where(eq(tokens.tokenHash, hashWithAuthSecret(tok)))
+        .limit(1);
+      if (row) createdUserIds.push(row.userId);
+
+      const profRes = await profileGet(
+        jsonReq("http://localhost/api/profile", "GET", undefined, tok)
+      );
+      expect(profRes.status).toBe(200);
+      const profJson = (await profRes.json()) as { data: { city: string } };
+      expect(profJson.data.city).toBe(expectedCity);
+
+      if (rawCity === "Goa") {
+        // Default search returns 0 restaurants + hint
+        const searchRes = await searchGet(
+          jsonReq("http://localhost/api/restaurants/search", "GET", undefined, tok)
+        );
+        expect(searchRes.status).toBe(200);
+        const searchJson = (await searchRes.json()) as {
+          data: { restaurants: unknown[]; hint?: string };
+        };
+        expect(searchJson.data.restaurants).toHaveLength(0);
+        expect(searchJson.data.hint).toContain("Bengaluru");
+
+        // Goa user can still inspect R001 menu with sane fallback ETA (prep + 15)
+        const menuRes = await menuGet(
+          jsonReq("http://localhost/api/restaurants/R001/menu", "GET", undefined, tok),
+          { params: Promise.resolve({ id: "R001" }) }
+        );
+        expect(menuRes.status).toBe(200);
+        const menuJson = (await menuRes.json()) as {
+          data: {
+            restaurant: { travel_minutes: number; eta_estimated: boolean };
+            dishes: Array<{ id: string; prep_minutes: number; eta_minutes: number }>;
+          };
+        };
+        expect(menuJson.data.restaurant.travel_minutes).toBe(15);
+        expect(menuJson.data.restaurant.eta_estimated).toBe(true);
+        const d0001 = menuJson.data.dishes.find((d) => d.id === "D0001")!;
+        expect(d0001.eta_minutes).toBe(d0001.prep_minutes + 15);
+      }
+    }
+
+    // Signup with unserved city "Goa" returns 400 UNSERVED_CITY
+    const badSignup = await signupPost(
+      jsonReq("http://localhost/api/auth/signup", "POST", {
+        email: `goa.test.${Date.now()}@example.com`,
+        password: "Password123!",
+        city: "Goa",
+      })
+    );
+    expect(badSignup.status).toBe(400);
+    expect(((await badSignup.json()) as { error: { code: string } }).error.code).toBe(
+      "UNSERVED_CITY"
+    );
+
+    // Profile update with "Goa" returns 400 UNSERVED_CITY
+    const validTok = await createIsolatedEvalToken({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+    });
+    const badProfile = await profilePut(
+      jsonReq("http://localhost/api/profile", "PUT", { city: "Goa" }, validTok)
+    );
+    expect(badProfile.status).toBe(400);
+    expect(((await badProfile.json()) as { error: { code: string } }).error.code).toBe(
+      "UNSERVED_CITY"
+    );
   });
 });

@@ -203,3 +203,17 @@
 - **1 question a judge might ask:**
   1. _Why does `POST /api/auth/signup` return `409 EMAIL_TAKEN` instead of hiding whether an email exists?_
      A human signup form has to tell the user their email is already registered so they know to log in, while `POST /api/auth/login` stays uniform (`401 INVALID_CREDENTIALS`); we document email probing on signup as an explicit trade-off.
+
+## Fix Round STEP 3 — City Normalization and Validation
+
+- **What we changed:**
+  We added `normalizeCity()` and `requireServedCity()` in [availability.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/availability.ts), wired them across signup, profile update, eval tokens, search, and city checks, added the `hint` field for empty unserved-city searches in [catalog.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/catalog.ts), fixed unserved-city ETA fallback in [eta.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/eta.ts) and [catalog.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/catalog.ts) to use a flat 15 minutes of travel (marked estimated), and added tests in [city.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/city.test.ts) and [api.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/integration/api.test.ts).
+- **Why:**
+  People type city names in different ways (`Bangalore`, `Bombay`, `New Delhi`, `Madras`, `Poona`), human accounts should reject unserved cities with `400 UNSERVED_CITY`, and eval tokens with unexpected city names must still work with a sane ETA instead of falling back to Bengaluru coordinates.
+- **How it works:**
+  `normalizeCity()` trims, collapses spaces, ignores case for known aliases, and returns unknown cities as-is. `POST /api/auth/signup` and `PUT /api/profile` call `requireServedCity()` (`400 UNSERVED_CITY`), while `POST /api/eval/token` accepts any city string. When an unserved user searches with no `city=...`, `searchRestaurants` returns zero results plus `hint`, and menu/cart ETA uses `prep_minutes + 15` (`eta_estimated: true`).
+- **How I can check it:**
+  Run `npm run test:unit` (37 unit tests) and `npm run test:integration` (14 integration tests).
+- **1 question a judge might ask:**
+  1. _What happened before when an eval user in `"Goa"` fetched a menu in Delhi, and how did we fix it?_
+     Previously `resolveUserCoordinates` fell back to Bengaluru coordinates, which computed cross-country travel time; now when a city has no restaurants and the user has no coordinates, ETA falls back to the restaurant's own coordinates plus a flat 15 minutes of travel (`eta_estimated: true`).
