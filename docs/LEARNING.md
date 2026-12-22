@@ -259,3 +259,17 @@
 - **1 question a judge might ask:**
   1. _Why does cold start matter on Vercel with Neon Postgres, and how does `sin1` help?_
      After idle time, both the serverless function and Neon compute wake up on the first request (typically 1–3s), and co-locating Vercel in `sin1` next to Neon Singapore keeps warm and cold network round-trips low.
+
+## Fix Round STEP 9 — Full Check, Secret-Free Build, Push, and Live Flow
+
+- **What we changed:**
+  We removed an accidental duplicate integration test block in [api.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/integration/api.test.ts) and split the post-preview change-and-restore cases into five separate tests (`15a` through `15e`) so each stays well within the 30s Neon test timeout.
+- **Why:**
+  Bundling five full signup/add/preview/mutate/restore/place HTTP flows inside one test exceeded 30s over remote Neon round-trips and timed out. Splitting them gives fast, clear per-case pass/fail results.
+- **How it works:**
+  Each test calls one small helper that sets up a fresh eval user, runs one post-preview change, restores the old state, and verifies the old `confirmation_id` stays invalid. We also proved `next build` works in a clean archive with no `.env*` secrets and `DATABASE_URL="" AUTH_SECRET=""`.
+- **How I can check it:**
+  Run `npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build`, then check CI and `/api/health` on the live URL.
+- **1 question a judge might ask:**
+  1. _Why must `next build` pass with no `.env.local` and empty `DATABASE_URL` / `AUTH_SECRET`?_
+     CI and clean build containers compile Next.js before runtime secrets exist or reach app code, so database and auth helpers must initialize lazily at request time instead of module import time.
