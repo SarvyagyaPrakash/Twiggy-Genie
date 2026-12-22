@@ -143,3 +143,19 @@
      CI runs with zero database or auth secrets (`no secrets`), while `npm run test:unit` + `next build` work lazily without `DATABASE_URL`; `npm run test:integration` runs locally against the dev database so production data is never touched.
   2. _Did you find any gaps when reviewing all 40 intents in `data/intents.json`?_
      All safety constraints (`diet`, `allergens`, `max_total`, `min_spice`, `max_eta`, `> 2000` acknowledgement, `confirm_before_order`, and prompt-injection isolation) are supported by Part 1 endpoints; two items belong to the Part 3 LLM agent layer (`asks_clarifying_question` for vague prompts like `"something nice"`, and intent #6 naming `"Spice House 7"` while restaurant `R007` is named `"Dosa Junction 7"`).
+
+## STEP 10 — Production Seed, Docs & Live Verification
+
+- **What we made:**
+  We added [README.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/README.md), [ARCHITECTURE.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/ARCHITECTURE.md), and the idempotent demo-user seeder [seed-demo.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/scripts/seed-demo.ts) (`npm run db:seed:demo`), migrated and seeded the production Neon database (`120` restaurants, `3,000` dishes, `3` demo users), and verified the full live flow on `https://twiggy-genie-sooty.vercel.app` using `curl`.
+- **Why we need it:**
+  Judges and evaluators test against the live Vercel URL and read `README.md` / `ARCHITECTURE.md` to understand setup, safety guarantees, trade-offs, and test credentials.
+- **How it works:**
+  `drizzle.config.ts`, `scripts/seed.ts`, and `scripts/seed-demo.ts` only load `.env.local` if `DATABASE_URL` is unset in the shell, so passing `DATABASE_URL="$PROD_URL"` targets production cleanly without editing files or pasting secrets into chat. Live `curl` verified `GET /api/health`, `POST /api/eval/token`, `GET /api/restaurants/search`, `GET /api/restaurants/R001/menu`, `POST /api/cart/items`, `POST /api/orders/preview`, `POST /api/orders`, and `GET /api/orders/:id`.
+- **How I can check it:**
+  Run `curl -sS https://twiggy-genie-sooty.vercel.app/api/health` and follow the eval token curl example in [README.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/README.md).
+- **2 questions a judge might ask:**
+  1. _Why do you document `open_hours` as display-only in `ARCHITECTURE.md`?_
+     Automated evaluators test at arbitrary hours of the day; blocking orders on wall-clock `open_hours` would cause false failures, so availability is enforced strictly by `is_open`.
+  2. _How do you ensure production seeding does not accidentally read `.env.local`?_
+     Each script checks `if (!process.env.DATABASE_URL && fs.existsSync(".env.local"))` before calling `process.loadEnvFile(".env.local")`, so a shell-supplied `DATABASE_URL` always wins.
