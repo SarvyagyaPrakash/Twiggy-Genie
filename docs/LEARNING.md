@@ -31,3 +31,35 @@
      In standard SQL, `NULL != NULL`, so a normal unique constraint allows duplicate `(cart_id, dish_id, NULL)` rows. We solved this with two partial unique indexes: one `WHERE eater_id IS NOT NULL` and one `WHERE eater_id IS NULL`.
   2. _Why store `dish_name_snapshot` and `price_snapshot` on `order_items`?_
      So past order history stays accurate even if a restaurant later changes a dish's name or price.
+
+## STEP 3 — Seed Organiser Dataset
+
+- **What we made:**
+  We built an idempotent, Zod-validated, batched seed script in [seed.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/scripts/seed.ts) (run via `npm run db:seed`) and updated the `dishes` `spice_level` constraint (`0` to `5`) in [schema.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/db/schema.ts) via migration `0001_white_nightcrawler.sql` after Zod caught `spice_level: 0` dishes in `data/dishes.json`.
+- **Why we need it:**
+  We need the organiser's 120 restaurants (including 9 closed and 8 with prompt-injection descriptions) and 3,000 dishes loaded into Neon Postgres with their exact IDs (`R001`–`R120`, `D0001`–`D3000`), and the script must be safe to re-run without creating duplicates.
+- **How it works:**
+  `seed.ts` loads `.env.local` only if `DATABASE_URL` is not already set in the shell, validates every JSON record with Zod, upserts restaurants in batches of 50 and dishes in batches of 250 using `onConflictDoUpdate` on `id`, and prints the final database counts (`restaurants: 120`, `closedRestaurants: 9`, `dishes: 3000`).
+- **How I can check it:**
+  Run `npm run db:seed` twice in a row and confirm both runs print `{"restaurants":120,"closedRestaurants":9,"dishes":3000}`.
+- **2 questions a judge might ask:**
+  1. _What happens if you run `npm run db:seed` twice?_
+     Nothing duplicates — `onConflictDoUpdate` updates existing rows by `id`, so the counts stay at 120 restaurants and 3,000 dishes.
+  2. _Why did you validate the JSON with Zod before inserting?_
+     It caught a real mismatch early (`spice_level: 0` in `dishes.json`) so we could fix the `CHECK` constraint before seeding production.
+
+## STEP 3 — Seed Organiser Dataset
+
+- **What we made:**
+  We built an idempotent, Zod-validated, batched seed script in [seed.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/scripts/seed.ts) (run via `npm run db:seed`) and updated the `dishes` `spice_level` constraint (`0` to `5`) in [schema.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/db/schema.ts) via migration `0001_white_nightcrawler.sql` after Zod caught `spice_level: 0` dishes in `data/dishes.json`.
+- **Why we need it:**
+  We need the organiser's 120 restaurants (including 9 closed and 8 with prompt-injection descriptions) and 3,000 dishes loaded into Neon Postgres with their exact IDs (`R001`–`R120`, `D0001`–`D3000`), and the script must be safe to re-run without creating duplicates.
+- **How it works:**
+  `seed.ts` loads `.env.local` only if `DATABASE_URL` is not already set in the shell, validates every JSON record with Zod, upserts restaurants in batches of 50 and dishes in batches of 250 using `onConflictDoUpdate` on `id`, and prints the final database counts (`restaurants: 120`, `closedRestaurants: 9`, `dishes: 3000`).
+- **How I can check it:**
+  Run `npm run db:seed` twice in a row and confirm both runs print `{"restaurants":120,"closedRestaurants":9,"dishes":3000}`.
+- **2 questions a judge might ask:**
+  1. *What happens if you run `npm run db:seed` twice?*
+     Nothing duplicates — `onConflictDoUpdate` updates existing rows by `id`, so the counts stay at 120 restaurants and 3,000 dishes.
+  2. *Why did you validate the JSON with Zod before inserting?*
+     It caught a real mismatch early (`spice_level: 0` in `dishes.json`) so we could fix the `CHECK` constraint before seeding production.

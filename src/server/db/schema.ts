@@ -124,7 +124,7 @@ export const dishes = pgTable(
     index("dishes_restaurant_id_idx").on(table.restaurantId),
     index("dishes_price_idx").on(table.price),
     check("dishes_veg_type_check", sql`${table.vegType} IN ('veg', 'egg', 'nonveg')`),
-    check("dishes_spice_level_check", sql`${table.spiceLevel} BETWEEN 1 AND 5`),
+    check("dishes_spice_level_check", sql`${table.spiceLevel} BETWEEN 0 AND 5`),
     check("dishes_price_check", sql`${table.price} > 0`),
     check("dishes_prep_minutes_check", sql`${table.prepMinutes} > 0`),
   ]

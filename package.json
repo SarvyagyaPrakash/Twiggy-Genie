@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "1.2.2",
@@ -35,6 +36,7 @@
     "eslint-config-next": "16.5.1",
     "prettier": "3.10.2",
     "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }
