@@ -149,7 +149,7 @@ const getMenuOutputSchema = z.object({
   ),
 });
 
-const viewCartOutputSchema = z.object({
+export const viewCartOutputSchema = z.object({
   cart_id: z.string(),
   restaurant: z
     .object({
@@ -183,6 +183,41 @@ const viewCartOutputSchema = z.object({
   eta_minutes: z.number().int().nullable(),
   eta_estimated: z.boolean(),
 });
+
+export function formatCartForMcp(cart: Awaited<ReturnType<typeof getCart>>) {
+  return {
+    cart_id: cart.cart_id,
+    restaurant: cart.restaurant
+      ? {
+          restaurant_id: cart.restaurant.id,
+          name: cart.restaurant.name,
+          city: cart.restaurant.city,
+          cuisine: cart.restaurant.cuisine,
+          rating: cart.restaurant.rating,
+          open_hours: cart.restaurant.open_hours,
+          is_open: cart.restaurant.is_open,
+          price_band: cart.restaurant.price_band,
+        }
+      : null,
+    items: cart.items.map((item) => ({
+      id: item.id,
+      dish_id: item.dish_id,
+      name: item.name,
+      veg_type: item.veg_type as z.infer<typeof vegTypeSchema>,
+      jain_friendly: item.jain_friendly,
+      allergens: item.allergens,
+      price: item.price,
+      prep_minutes: item.prep_minutes,
+      quantity: item.quantity,
+      eater_id: item.eater_id,
+      line_total: item.line_total,
+      safe: item.safe,
+    })),
+    total: cart.total,
+    eta_minutes: cart.eta_minutes,
+    eta_estimated: cart.eta_estimated,
+  };
+}
 
 export function registerReadTools(server: McpServer): void {
   server.registerTool(
@@ -310,38 +345,7 @@ export function registerReadTools(server: McpServer): void {
     },
     wrapMcpTool("view_cart", async (_args, userId) => {
       const cart = await getCart(userId);
-      return {
-        cart_id: cart.cart_id,
-        restaurant: cart.restaurant
-          ? {
-              restaurant_id: cart.restaurant.id,
-              name: cart.restaurant.name,
-              city: cart.restaurant.city,
-              cuisine: cart.restaurant.cuisine,
-              rating: cart.restaurant.rating,
-              open_hours: cart.restaurant.open_hours,
-              is_open: cart.restaurant.is_open,
-              price_band: cart.restaurant.price_band,
-            }
-          : null,
-        items: cart.items.map((item) => ({
-          id: item.id,
-          dish_id: item.dish_id,
-          name: item.name,
-          veg_type: item.veg_type as z.infer<typeof vegTypeSchema>,
-          jain_friendly: item.jain_friendly,
-          allergens: item.allergens,
-          price: item.price,
-          prep_minutes: item.prep_minutes,
-          quantity: item.quantity,
-          eater_id: item.eater_id,
-          line_total: item.line_total,
-          safe: item.safe,
-        })),
-        total: cart.total,
-        eta_minutes: cart.eta_minutes,
-        eta_estimated: cart.eta_estimated,
-      };
+      return formatCartForMcp(cart);
     })
   );
 }
