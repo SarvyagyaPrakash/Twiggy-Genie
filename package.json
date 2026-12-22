@@ -18,6 +18,7 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:seed:demo": "tsx scripts/seed-demo.ts",
     "db:counts": "tsx scripts/db-counts.ts",
+    "mcp:smoke": "tsx scripts/mcp-smoke.ts",
     "mcp:e2e": "tsx scripts/mcp-e2e.ts"
   },
   "dependencies": {
