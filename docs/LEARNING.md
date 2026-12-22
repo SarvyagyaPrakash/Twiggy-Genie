@@ -353,3 +353,19 @@
      Calling `add_to_cart` twice increases the item quantity twice, whereas setting quantity to `N`, removing a dish, or clearing the cart produces the same state if retried.
   2. _How does `update_cart_item` handle `quantity: 0` and dish IDs vs cart line UUIDs?_
      `updateCartDishQuantity` resolves either `dish_id` or a cart line UUID to the user's cart item, deletes the row (and clears `carts.restaurant_id` if empty) when `quantity === 0`, and otherwise re-validates safety before updating.
+
+## Part 2 STEP 6 — Order Tools (`preview_order`, `place_order`, `track_order`, `cancel_order`)
+
+- **What we made:**
+  We registered `preview_order`, `place_order`, `track_order`, and `cancel_order` in [orders.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/mcp/tools/orders.ts) and [register.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/mcp/register.ts), added `getLatestOrder` and `details.order_id` on reused confirmations in [orders.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/orders.ts), and added `getNextOrderStatus` and `computeEtaLeftMinutes` in [simulator.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/simulator.ts).
+- **Why we need it:**
+  AI assistants now have all 12 tools needed to guide a user through the safe checkout flow (`preview_order` -> human approval -> `place_order` -> `track_order` / `cancel_order`) without ever bypassing confirmations or budget/allergen guards.
+- **How it works:**
+  `preview_order` returns the safety receipt, warnings, `confirmation_id`, and server-owned `next_step` prompt. `place_order` requires `confirmation_id` (and translates reused confirmations into `CONFIRMATION_ALREADY_USED` with `details.order_id`), `track_order` defaults to the user's newest order when `order_id` is omitted, and `place_order`/`cancel_order` both declare `destructiveHint: true` so MCP clients ask the user before executing.
+- **How I can check it:**
+  Run `npm run test` (all 51 unit + 23 integration tests pass) and `npm run build`.
+- **2 questions a judge might ask:**
+  1. _Why does `place_order` return `CONFIRMATION_ALREADY_USED` with `details.order_id` instead of a generic error?_
+     If a client or network retry re-sends `place_order` after the order already succeeded, returning `details.order_id` lets the agent immediately call `track_order` to recover instead of confusing the user or creating a duplicate order.
+  2. _Why do `preview_order` and `place_order` keep `next_step` and acknowledgment rules strictly in server text and code?_
+     Putting workflow instructions in server-owned text and enforcing confirmation hashes in Postgres ensures untrusted restaurant or dish names can never trick the agent into skipping human approval.
