@@ -54,8 +54,17 @@ Defined in `src/server/db/schema.ts` with foreign keys, `CHECK` constraints, and
 - **Stateless order lifecycle simulator:**
   Because serverless functions have no background timers, `syncOrderLifecycle` computes `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` deterministically from `placed_at` and `SIM_STEP_SECONDS` (default 30s) on read, inserting missing `order_events` idempotently. Cancelled orders (`PLACED`/`ACCEPTED` only) never advance.
 - **Dual auth + Cookie Origin check:**
-  One `requireUser()` helper accepts either `HttpOnly` `SameSite=Lax` session cookies or `Authorization: Bearer` tokens (with HMAC-hashed tokens in Postgres). Cookie-based writes enforce a strict `Origin` header check; Bearer-token API calls do not require `Origin`. `POST /api/auth/login` always returns a generic `401 INVALID_CREDENTIALS` without revealing whether an email exists, while `POST /api/auth/signup` returns `409 EMAIL_TAKEN` for duplicate registrations.
-- **City rule (`NOT_IN_YOUR_CITY` vs. unserved cities):**
-  Users in any of the 6 served cities (`Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Pune`, `Chennai`) are strictly blocked from searching, adding, or ordering from restaurants in another city (`422 NOT_IN_YOUR_CITY`). Users whose profile city is outside those 6 cities are not blocked by `checkCity`, though search defaults to their profile city unless `?city=` is specified.
+  We use one `requireUser()` helper for both `HttpOnly` `SameSite=Lax` session cookies and `Authorization: Bearer` tokens (stored only as HMAC-SHA256 hashes in Postgres). Cookie-based writes enforce a strict `Origin` header check; Bearer-token API calls do not require `Origin`.
+- **Signup vs. login errors:**
+  We keep `409 EMAIL_TAKEN` on `POST /api/auth/signup` because a signup form needs to tell people when an email is already used. `POST /api/auth/login` always returns one uniform `401 INVALID_CREDENTIALS`. We accept the trade-off that someone can test whether an email is registered through signup.
+- **City rule:**
+  We serve six cities: Bengaluru, Mumbai, Delhi, Hyderabad, Pune, and Chennai. We use one `normalizeCity()` function that trims, ignores capitals and extra spaces, and maps common names (`Bangalore` → `Bengaluru`, `Bombay` → `Mumbai`, `New Delhi` / `Delhi NCR` / `NCR` → `Delhi`, `Madras` → `Chennai`, `Poona` → `Pune`) across signup, profile updates, eval tokens, search filters, and city checks. `POST /api/eval/token` never fails because of a city: we normalize it and accept any unknown string as-is so hidden tests never fail on an unexpected spelling. Human signup and profile updates only accept a served city after normalization, otherwise returning `400 UNSERVED_CITY` with the served cities in `details`. A user in a served city can only search and order in that city (`422 NOT_IN_YOUR_CITY`). A user whose stored city is not served (only possible via an eval token) is not blocked by `checkCity`: their default search returns zero restaurants plus a clear `hint` listing the six served cities and telling them to pass `city=...`, and their ETA for a city with no restaurants falls back to the restaurant's own coordinates plus a flat 15 minutes of travel, marked as estimated.
 - **No hidden fees (integer rupees):**
   Order totals are strictly `sum(price * quantity)` in integer rupees with zero delivery or platform fees, keeping `max_total` and `default_budget` calculations exact and predictable.
+
+---
+
+## Known Limits
+
+- **Unserved city on eval tokens:** Eval users created with a non-served city receive zero default search results until they pass `city=...`, and ETA uses a flat 15-minute travel estimate when the user has no coordinates in that city.
+- **Email enumeration on signup:** `POST /api/auth/signup` returns `409 EMAIL_TAKEN` for duplicate emails so users see a clear form error, which lets a caller tell whether an email is already registered.

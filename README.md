@@ -13,13 +13,13 @@ Safe food ordering across 6 Indian cities with deterministic code-enforced diet,
 | Next.js App Router + TypeScript strict scaffold                                                            | Done    | Deployed on Vercel (`sin1`)                          |
 | Neon Postgres + Drizzle ORM schema & migrations                                                            | Done    | 13 tables, constraints, partial unique cart index    |
 | Organiser dataset seeding (120 restaurants, 3,000 dishes)                                                  | Done    | Idempotent Zod-validated batch upsert                |
-| SafeTable safety engine (diet, 7 allergens + synonyms, stricter wins, budget, city, open, table mode, ETA) | Done    | Pure functions with 28 unit tests                    |
+| SafeTable safety engine (diet, 7 allergens + synonyms, stricter wins, budget, city, open, table mode, ETA) | Done    | Pure functions with unit tests                       |
 | Auth, profiles, DB rate-limiting, & eval token API                                                         | Done    | Cookie + Bearer auth, HMAC token hashes              |
 | Restaurant search & menu endpoints with ETA                                                                | Done    | Strips `description` to block prompt injections      |
 | Safe cart operations (`GET`/`POST`/`PATCH`/`DELETE`)                                                       | Done    | Single-restaurant cart, safety checks on add/update  |
 | Order preview, transactional place, history, cancel & simulator                                            | Done    | Race-safe confirmation locking & stateless lifecycle |
 | UI pages (`/`, `/signup`, `/login`, `/profile`, `/orders`)                                                 | Done    | Mobile-friendly, single-accent Tailwind UI           |
-| Unit & integration test suite + GitHub Actions CI                                                          | Done    | 31 unit + 12 DB integration tests                    |
+| Unit & integration test suite + GitHub Actions CI                                                          | Done    | 32 unit + 13 DB integration tests                    |
 | MCP server (Part 2)                                                                                        | Planned | Will call `src/server/services/*` directly           |
 | Genie chat web app, LLM agent & voice (Part 3)                                                             | Planned | Will call the same service layer                     |
 

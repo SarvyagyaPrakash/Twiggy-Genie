@@ -189,3 +189,17 @@
 - **1 question a judge might ask:**
   1. _Why use `.git/info/exclude` instead of `.gitignore` for personal notes or audit prompts?_
      `.gitignore` is shared and committed to the repository, while `.git/info/exclude` stays strictly local to your machine so personal files never clutter the project history.
+
+## Fix Round STEP 2 — Document Decisions and Known Limits
+
+- **What we changed:**
+  We added the city normalization and unserved-city rules, the `409 EMAIL_TAKEN` signup trade-off, and a `Known Limits` section to [ARCHITECTURE.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/ARCHITECTURE.md), and updated the test count lines in [README.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/README.md).
+- **Why:**
+  Writing down our exact rules and known limits keeps the docs honest and prevents confusion when judges read our design decisions alongside the code.
+- **How it works:**
+  [ARCHITECTURE.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/ARCHITECTURE.md) now records how `normalizeCity()`, `UNSERVED_CITY`, `NOT_IN_YOUR_CITY`, the unserved-city search hint, and the 15-minute fallback travel time fit together, plus why signup returns `409 EMAIL_TAKEN` while login stays uniform at `401`.
+- **How I can check it:**
+  Read `## Key Decisions & Trade-offs` and `## Known Limits` in [ARCHITECTURE.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/ARCHITECTURE.md).
+- **1 question a judge might ask:**
+  1. _Why does `POST /api/auth/signup` return `409 EMAIL_TAKEN` instead of hiding whether an email exists?_
+     A human signup form has to tell the user their email is already registered so they know to log in, while `POST /api/auth/login` stays uniform (`401 INVALID_CREDENTIALS`); we document email probing on signup as an explicit trade-off.
