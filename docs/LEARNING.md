@@ -127,3 +127,35 @@
      We never use `select *` on `restaurants`; every Drizzle `.select({...})` explicitly omits `description`.
   2. _How is ETA calculated for eval users who have no `lat`/`lng`?_
      `resolveUserCoordinates` averages `lat`/`lng` of all restaurants in the user's city and sets `eta_estimated: true`.
+
+## STEP 6 — Restaurant Search & Menu with ETA
+
+- **What we made:**
+  We built `GET /api/restaurants/search` and `GET /api/restaurants/:id/menu` backed by [catalog.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/catalog.ts) and [catalog.ts (contracts)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/catalog.ts).
+- **Why we need it:**
+  Users and AI agents need to search open restaurants in their city, filter by cuisine, dish query, diet, allergens, price, spice, rating, and ETA, and inspect any restaurant's full menu with clear `safe` and `reasons` flags — without ever seeing untrusted `description` text.
+- **How it works:**
+  `searchRestaurants` merges the user's profile restrictions with query filters using "stricter wins" (`mergeDiet`, `mergeAllergens`), excludes closed restaurants (`is_open = false`), explicitly selects restaurant columns (never `select *`, never `description`), calculates Haversine travel time (falling back to city-average coordinates with `eta_estimated = true` when a user has no `lat`/`lng`), and returns each restaurant with its best matching safe dishes. `getRestaurantMenu` returns all dishes for `:id` annotated with `safe: boolean` and `reasons: string[]`.
+- **How I can check it:**
+  Run `npm run lint && npm run typecheck && npm run test && npm run build`, or call `GET /api/restaurants/R001/menu` with a Bearer token from `POST /api/eval/token`.
+- **2 questions a judge might ask:**
+  1. _How do you guarantee restaurant prompt injections never leak in search or menu?_
+     We never use `select *` on `restaurants`; every Drizzle `.select({...})` explicitly omits `description`.
+  2. _How is ETA calculated for eval users who have no `lat`/`lng`?_
+     `resolveUserCoordinates` averages `lat`/`lng` of all restaurants in the user's city and sets `eta_estimated: true`.
+
+## STEP 7 — Safe Cart Operations
+
+- **What we made:**
+  We implemented `GET /api/cart`, `DELETE /api/cart`, `POST /api/cart/items`, `PATCH /api/cart/items/:id`, and `DELETE /api/cart/items/:id` backed by [cart.ts (service)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/cart.ts) and [cart.ts (contracts)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/cart.ts).
+- **Why we need it:**
+  Safety rules must block unsafe items (wrong diet, allergens, closed restaurant, wrong city) _before_ they ever enter a user's cart, and enforce one restaurant per cart and user isolation.
+- **How it works:**
+  Every cart mutation runs inside a database transaction (`db.transaction`). Adding or updating an item verifies `is_open`, `city`, and `checkDishForTable` (supporting shared dishes and table members), rejects items from a different restaurant with `409 CART_OTHER_RESTAURANT` unless `replace = true`, and queries always join/filter by `carts.user_id = userId` so another user's item ID returns `404`.
+- **How I can check it:**
+  Run `npm run lint && npm run typecheck && npm run test && npm run build`, or test `POST /api/cart/items` with a Bearer token from `POST /api/eval/token`.
+- **2 questions a judge might ask:**
+  1. _What happens if a peanut-allergic user tries to add a dish containing peanuts?_
+     `addCartItem` checks `checkDishForTable` inside the transaction and rejects it with HTTP `422` (`ALLERGEN_CONFLICT`), leaving the cart unchanged.
+  2. _What happens if user A tries to `PATCH` or `DELETE` user B's cart item ID?_
+     The query joins `carts` with `carts.user_id = userA`, finds no matching row, and returns `404 CART_ITEM_NOT_FOUND`.
