@@ -1,0 +1,6 @@
+.next
+node_modules
+coverage
+data
+docs/PART1_AGENT_PROMPT.md
+package-lock.json
