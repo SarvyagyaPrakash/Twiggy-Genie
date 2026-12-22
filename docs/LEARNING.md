@@ -417,3 +417,13 @@
      Keeping tokens in shell environment variables prevents secrets from being committed into `.cursor/mcp.json` or Claude Desktop config files.
   2. _Why is `Access-Control-Allow-Origin: *` safe on `/mcp` even though `/connect` uses strict `Origin` checks?_
      `/connect` and `/api/tokens` use browser session cookies (vulnerable to CSRF without `Origin` checks), whereas `/mcp` ignores cookies completely and accepts only explicit `Authorization: Bearer` headers.
+
+## Part 2 Step 10 — Live verification on production
+
+- **What:** Migrated the production database (now 14 tables and 3 applied migrations, 120 restaurants, 3,000 dishes, 3 demo users), fixed Prettier table alignment in `docs/AI_USAGE.md`, and ran the full MCP smoke check, 24-scenario E2E suite, and 5-client compatibility matrix against `https://twiggy-genie-sooty.vercel.app`.
+- **Why:** Passing local tests is not enough if the live Vercel deployment or production database has missing migrations, CORS issues, trailing-slash redirects, or client transport mismatches.
+- **How it works:** Using fresh ephemeral eval tokens from `POST /api/eval/token`, `scripts/mcp-smoke.ts`, `scripts/mcp-e2e.ts`, SDK v1, Python `mcp`, and raw `curl` JSON-RPC all exercised the live `/mcp` route over HTTPS without touching real user data.
+- **How I can check it:** Mint a fresh eval token with `POST https://twiggy-genie-sooty.vercel.app/api/eval/token` into `TWIGGY_TOKEN` and run `npx tsx scripts/mcp-smoke.ts https://twiggy-genie-sooty.vercel.app` and `npm run mcp:e2e -- https://twiggy-genie-sooty.vercel.app`.
+- **1 question a judge might ask:**
+  1. _Why did `POST /api/eval/token` and `POST /api/auth/login` return 500 on production until `db:migrate` was run, even though `/api/health` returned 200?_
+     `/api/health` only runs `SELECT 1`, whereas auth and token routes write to the migrated tables (`users`, `profiles`, `tokens`, `login_attempts`) and fail until the latest schema migrations are applied.
