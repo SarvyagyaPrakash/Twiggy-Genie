@@ -79,3 +79,19 @@
      `normalizeAllergen` throws an `AppError` with HTTP status `400` and code `UNKNOWN_ALLERGEN` — it is never silently dropped.
   2. _How do you handle `₹2000` vs `₹2001` in the high-value check?_
      The rule is strictly above `2000` (`total > 2000`), so `₹2000` passes without acknowledgement while `₹2001` returns `NEEDS_ACK_HIGH_VALUE` unless `acknowledge_high_value = true`.
+
+## STEP 5 — Auth, Profiles, Eval Token & UI Pages
+
+- **What we made:**
+  We built password + session-cookie authentication (`/api/auth/signup`, `/api/auth/login`, `/api/auth/logout`), `POST /api/eval/token` (returning `{"token":"..."}` with a bearer token valid until 28 Feb 2027), `GET`/`PUT /api/profile`, centralized `requireUser()` + `assertOriginForCookieWrite()` + DB-backed failed-login rate limiting (`login_attempts`), and the UI pages (`/signup`, `/login`, `/profile`, `/orders`, plus a shared header on `/`).
+- **Why we need it:**
+  Both human users (via browser session cookies) and automated judge scripts (via `POST /api/eval/token` + `Authorization: Bearer`) need isolated accounts with stored diet, allergen, city, and budget preferences.
+- **How it works:**
+  Every token (session or bearer) is generated from 32 random bytes and stored only as an HMAC-SHA256 hash using `AUTH_SECRET` ([crypto.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/crypto.ts)). `requireUser()` in [auth.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/auth.ts) validates either a Bearer header or `HttpOnly` `SameSite=Lax` cookie in one place, and `assertOriginForCookieWrite()` blocks cross-site cookie writes.
+- **How I can check it:**
+  Run `npm run lint && npm run typecheck && npm run test && npm run build`, or visit `/signup` and `/profile` locally.
+- **2 questions a judge might ask:**
+  1. _Why do you store failed login attempts in Postgres instead of an in-memory Map?_
+     Because Vercel serverless functions are stateless and ephemeral — an in-memory counter resets across invocations and instances.
+  2. _Why do you hash tokens with HMAC-SHA256 instead of storing raw tokens?_
+     So even if someone reads the `tokens` table, they cannot hijack active sessions or bearer tokens.
