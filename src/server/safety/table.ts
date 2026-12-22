@@ -2,6 +2,7 @@ import type {
   DishForSafety,
   PersonRestrictions,
   SafetyCheckResult,
+  VegType,
 } from "@/server/contracts/safety";
 import { checkAllergens } from "@/server/safety/allergens";
 import { checkDiet } from "@/server/safety/diet";
@@ -78,4 +79,62 @@ export function checkDishForTable(
     code: "OK",
     message: `${dish.name} is safe for everyone at the table.`,
   };
+}
+
+export interface AlternativeCandidate extends DishForSafety {
+  price: number;
+  spiceLevel: number;
+  prepMinutes: number;
+  rating: number;
+}
+
+export interface SuggestedAlternative {
+  dish_id: string;
+  name: string;
+  price: number;
+  veg_type: VegType;
+  spice_level: number;
+  allergens: string[];
+  prep_minutes: number;
+}
+
+export function suggestAlternatives(input: {
+  targetDish: Pick<AlternativeCandidate, "id" | "vegType" | "price">;
+  candidates: readonly AlternativeCandidate[];
+  owner: PersonRestrictions;
+  members: readonly TableMemberRestrictions[];
+  eaterId?: string | null;
+  limit?: number;
+}): SuggestedAlternative[] {
+  const maxItems = input.limit ?? 3;
+  return input.candidates
+    .filter(
+      (candidate) =>
+        candidate.id !== input.targetDish.id &&
+        checkDishForTable(candidate, {
+          owner: input.owner,
+          members: input.members,
+          eaterId: input.eaterId,
+        }).ok
+    )
+    .sort((a, b) => {
+      const aSameGroup = a.vegType === input.targetDish.vegType ? 0 : 1;
+      const bSameGroup = b.vegType === input.targetDish.vegType ? 0 : 1;
+      if (aSameGroup !== bSameGroup) return aSameGroup - bSameGroup;
+      const aDiff = Math.abs(a.price - input.targetDish.price);
+      const bDiff = Math.abs(b.price - input.targetDish.price);
+      if (aDiff !== bDiff) return aDiff - bDiff;
+      if (b.rating !== a.rating) return b.rating - a.rating;
+      return a.id.localeCompare(b.id);
+    })
+    .slice(0, maxItems)
+    .map((dish) => ({
+      dish_id: dish.id,
+      name: dish.name,
+      price: dish.price,
+      veg_type: dish.vegType,
+      spice_level: dish.spiceLevel,
+      allergens: [...dish.allergens],
+      prep_minutes: dish.prepMinutes,
+    }));
 }

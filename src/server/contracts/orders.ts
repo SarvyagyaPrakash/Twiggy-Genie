@@ -4,6 +4,7 @@ import { dietSchema } from "@/server/contracts/safety";
 export const previewOrderSchema = z
   .object({
     max_total: z.number().int().positive().nullable().optional(),
+    max_eta: z.number().int().positive().nullable().optional(),
     acknowledge_over_budget: z.boolean().optional().default(false),
     acknowledge_high_value: z.boolean().optional().default(false),
     diet: dietSchema.optional(),

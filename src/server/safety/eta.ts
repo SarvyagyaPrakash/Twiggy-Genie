@@ -1,3 +1,5 @@
+import type { SafetyCheckResult } from "@/server/contracts/safety";
+
 const EARTH_RADIUS_KM = 6371;
 const SPEED_KM_PER_HOUR = 20;
 
@@ -46,4 +48,22 @@ export function calculateEtaMinutes(input: {
     input.userLng
   );
   return maxPrep + travel;
+}
+
+export function checkMaxEta(etaMinutes: number, maxEta?: number | null): SafetyCheckResult {
+  if (maxEta == null) {
+    return { ok: true, code: "OK", message: "No max_eta limit." };
+  }
+  if (etaMinutes > maxEta) {
+    return {
+      ok: false,
+      code: "OVER_MAX_ETA",
+      message: `Estimated delivery time (${etaMinutes} min) exceeds max_eta (${maxEta} min).`,
+    };
+  }
+  return {
+    ok: true,
+    code: "OK",
+    message: `ETA ${etaMinutes} min is within max_eta (${maxEta} min).`,
+  };
 }

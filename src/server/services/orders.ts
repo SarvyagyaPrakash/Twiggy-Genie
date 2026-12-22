@@ -18,7 +18,7 @@ import {
 } from "@/server/db/schema";
 import { normalizeAllergens } from "@/server/safety/allergens";
 import { checkCity, checkRestaurantOpen } from "@/server/safety/availability";
-import { calculateEtaMinutes } from "@/server/safety/eta";
+import { calculateEtaMinutes, checkMaxEta } from "@/server/safety/eta";
 import { calculateTotal, checkMoneyRules } from "@/server/safety/money";
 import { mergeAllergens, mergeDiet } from "@/server/safety/stricter";
 import { checkDishForTable } from "@/server/safety/table";
@@ -98,6 +98,7 @@ async function evaluateCartForOrder(
     diet?: Diet;
     exclude_allergens?: string[];
     max_total?: number | null;
+    max_eta?: number | null;
     acknowledge_over_budget?: boolean;
     acknowledge_high_value?: boolean;
   }
@@ -245,6 +246,11 @@ async function evaluateCartForOrder(
     userLng: coords?.lng ?? null,
     prepMinutesList: items.map((i) => i.prepMinutes),
   });
+  const maxEtaCheck = checkMaxEta(etaMinutes, options.max_eta);
+  rules.push({ rule: "max_eta", ...maxEtaCheck });
+  if (!maxEtaCheck.ok && !firstBlocking) {
+    firstBlocking = maxEtaCheck;
+  }
 
   const addressSnapshot = formatAddressSnapshot(profile.addressLine, profile.city);
   const cartHash = buildCartHash({
@@ -294,6 +300,7 @@ export async function previewOrder(
   userId: string,
   options: {
     max_total?: number | null;
+    max_eta?: number | null;
     acknowledge_over_budget?: boolean;
     acknowledge_high_value?: boolean;
     diet?: Diet;

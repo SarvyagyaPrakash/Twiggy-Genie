@@ -156,10 +156,25 @@ export async function getCart(userId: string) {
       })
     : null;
 
-  const formattedItems = items.map((item) => ({
-    ...item,
-    line_total: item.price * item.quantity,
-  }));
+  const { owner, members } = await loadOwnerAndMembers(db, userId, cart.id);
+
+  const formattedItems = items.map((item) => {
+    const check = checkDishForTable(
+      {
+        id: item.dish_id,
+        name: item.name,
+        vegType: item.veg_type as VegType,
+        jainFriendly: item.jain_friendly,
+        allergens: item.allergens,
+      },
+      { owner, members, eaterId: item.eater_id }
+    );
+    return {
+      ...item,
+      line_total: item.price * item.quantity,
+      safe: check.ok,
+    };
+  });
 
   return {
     cart_id: cart.id,
