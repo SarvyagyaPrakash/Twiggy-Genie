@@ -321,3 +321,19 @@
      Adding aliases or `.catchall()` to the Zod schema pollutes the JSON Schema emitted by `tools/list`; forwarding `~standard.jsonSchema` untouched keeps `tools/list` clean while still accepting sloppy caller spellings at runtime.
   2. _What does `toToolErrorPayload` do when an unexpected runtime or SQL error is thrown inside a tool handler?_
      It logs the real error only on the server, returns a generic `INTERNAL_ERROR` code/message with no stack trace or SQL text to the MCP client, and records `error_code = "INTERNAL_ERROR"` in `mcp_call_log`.
+
+## Part 2 STEP 4 — Read Tools, `suggestAlternatives()`, and `max_eta`
+
+- **What we made:**
+  We added `checkMaxEta` (`OVER_MAX_ETA`) in [eta.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/eta.ts) and wired `max_eta` into `previewOrder`, added `suggestAlternatives()` in [table.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/table.ts), added live `safe` flags to `getCart` in [cart.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/cart.ts), registered the 4 read tools (`get_profile`, `search_restaurants`, `get_menu`, `view_cart`) in [read.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/mcp/tools/read.ts), and added unit + integration tests.
+- **Why we need it:**
+  AI assistants need read-only MCP tools to inspect user restrictions, search safe restaurants compactly (< 6 KB), check full menus, and view live cart safety before mutating anything, while sharing the exact same Part 1 service rules.
+- **How it works:**
+  Each read tool calls Part 1 services (`getProfile`, `searchRestaurants`, `getRestaurantMenu`, `getCart`) through `wrapMcpTool`, publishes canonical Zod schemas with `.describe()` and `readOnlyHint: true`, trims `search_restaurants` to 3 safe dishes per restaurant without `description`, and accepts `restaurantId`/`id` aliases on `get_menu`.
+- **How I can check it:**
+  Run `npm run test` (`50` unit tests + `22` integration tests pass) and `npm run build`.
+- **2 questions a judge might ask:**
+  1. _Why does `search_restaurants` trim dishes per restaurant to 3 and omit `description`?_
+     To keep tool responses compact (well under 6 KB for LLM context windows) and to prevent prompt-injection text stored in `restaurants.description` from ever reaching the model.
+  2. _How does `suggestAlternatives()` rank safe replacement dishes when a dish is blocked?_
+     It filters out any dish failing `checkDishForTable` for the owner and table members, then sorts same `veg_type` group first, closest price to the blocked dish, and highest rating, returning at most 3 items.
