@@ -289,3 +289,19 @@
      Browser CORS preflight requests never carry an `Authorization` header, so wrapping `OPTIONS` in `withMcpAuth` would return `401` and block browser clients like MCP Inspector before they ever send `POST /mcp`.
   2. _Why does `next.config.ts` enable `skipTrailingSlashRedirect` and add a `/mcp/` -> `/mcp` rewrite?_
      By default Next.js sends a `308` redirect on `/mcp/`, and some HTTP clients drop the `POST` body or switch to `GET` on redirect; rewriting internally handles both URLs in one request.
+
+## Part 2 STEP 2 — Migration and Token Management API
+
+- **What we made:**
+  We added `tokens.label`, `tokens.last_used_at`, and the `mcp_call_log` table in [schema.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/db/schema.ts), generated and applied migration `0002_yummy_supernaut.sql`, built [tokens.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/tokens.ts) and `/api/tokens` routes, updated [auth.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/mcp/auth.ts) to throttle `last_used_at` updates, and added unit + integration tests.
+- **Why we need it:**
+  Signed-in users need a safe way to create, list, and revoke personal MCP tokens (max 5 active, 90-day / `2027-03-31` expiry cap, plaintext shown once), and we need `mcp_call_log` ready to record tool calls without storing private arguments.
+- **How it works:**
+  `requireSessionUser` rejects Bearer tokens so only browser sessions with a valid `Origin` header can manage tokens. `createMcpToken` locks the user row inside a transaction, verifies active bearer count `< 5`, hashes the secret with HMAC, and returns plaintext once. `verifyMcpToken` updates `last_used_at` only if it is null or older than 60 seconds.
+- **How I can check it:**
+  Run `npm run db:counts` (shows 14 tables and 3 applied migrations), `npm run test:unit`, and `npm run test`.
+- **2 questions a judge might ask:**
+  1. _Why does `POST /api/tokens` lock the user row in a transaction before counting active tokens?_
+     To prevent two parallel requests from both reading a count of 4 and inserting 6 active tokens.
+  2. _Why do we update `tokens.last_used_at` at most once per minute per token instead of on every MCP request?_
+     AI assistants often fire several tool calls per second; throttling avoids unnecessary write amplification while still showing users when a token was recently used.
