@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { AppError } from "@/server/contracts/errors";
 import type { Diet, KnownAllergen, VegType } from "@/server/contracts/safety";
 import { getDb, type AppDatabase } from "@/server/db/client";
@@ -7,7 +7,7 @@ import { normalizeAllergens } from "@/server/safety/allergens";
 import { checkCity, checkRestaurantOpen } from "@/server/safety/availability";
 import { calculateEtaMinutes } from "@/server/safety/eta";
 import { calculateTotal } from "@/server/safety/money";
-import { checkDishForTable } from "@/server/safety/table";
+import { checkDishForTable, suggestAlternatives } from "@/server/safety/table";
 import { resolveUserCoordinates } from "@/server/services/catalog";
 
 type DbOrTx = AppDatabase | Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
@@ -207,6 +207,7 @@ export async function addCartItem(
         vegType: dishes.vegType,
         jainFriendly: dishes.jainFriendly,
         allergens: dishes.allergens,
+        dishPrice: dishes.price,
         restaurantId: restaurants.id,
         restaurantName: restaurants.name,
         restaurantCity: restaurants.city,
@@ -249,8 +250,38 @@ export async function addCartItem(
     );
 
     if (!safetyCheck.ok) {
-      const status = safetyCheck.code === "EATER_NOT_FOUND" ? 404 : 422;
-      throw new AppError(status, safetyCheck.code, safetyCheck.message);
+      if (safetyCheck.code === "EATER_NOT_FOUND") {
+        throw new AppError(404, safetyCheck.code, safetyCheck.message);
+      }
+      const candidates = await tx
+        .select({
+          id: dishes.id,
+          name: dishes.name,
+          vegType: dishes.vegType,
+          jainFriendly: dishes.jainFriendly,
+          allergens: dishes.allergens,
+          price: dishes.price,
+          spiceLevel: dishes.spiceLevel,
+          prepMinutes: dishes.prepMinutes,
+          rating: dishes.rating,
+        })
+        .from(dishes)
+        .where(eq(dishes.restaurantId, dishRow.restaurantId));
+
+      const alternatives = suggestAlternatives({
+        targetDish: {
+          id: dishRow.dishId,
+          vegType: dishRow.vegType as VegType,
+          price: dishRow.dishPrice,
+        },
+        candidates: candidates.map((c) => ({ ...c, vegType: c.vegType as VegType })),
+        owner,
+        members,
+        eaterId: input.eater_id ?? null,
+        limit: 3,
+      });
+
+      throw new AppError(422, safetyCheck.code, safetyCheck.message, { alternatives });
     }
 
     // Check existing items in cart for single-restaurant rule
@@ -446,4 +477,42 @@ export async function clearCart(userId: string) {
   });
 
   return getCart(userId);
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function findCartItemIdByDishOrItem(userId: string, dishOrItemId: string): Promise<string> {
+  const db = getDb();
+  const matchCond = UUID_REGEX.test(dishOrItemId)
+    ? or(eq(cartItems.id, dishOrItemId), eq(cartItems.dishId, dishOrItemId))
+    : eq(cartItems.dishId, dishOrItemId);
+
+  const [item] = await db
+    .select({ id: cartItems.id })
+    .from(cartItems)
+    .innerJoin(carts, eq(cartItems.cartId, carts.id))
+    .where(and(eq(carts.userId, userId), matchCond))
+    .limit(1);
+
+  if (!item) {
+    throw new AppError(404, "CART_ITEM_NOT_FOUND", `Dish "${dishOrItemId}" is not in your cart.`);
+  }
+  return item.id;
+}
+
+export async function updateCartDishQuantity(
+  userId: string,
+  dishOrItemId: string,
+  quantity: number
+) {
+  const itemId = await findCartItemIdByDishOrItem(userId, dishOrItemId);
+  if (quantity === 0) {
+    return deleteCartItem(userId, itemId);
+  }
+  return updateCartItemQuantity(userId, itemId, quantity);
+}
+
+export async function removeCartDish(userId: string, dishOrItemId: string) {
+  const itemId = await findCartItemIdByDishOrItem(userId, dishOrItemId);
+  return deleteCartItem(userId, itemId);
 }
