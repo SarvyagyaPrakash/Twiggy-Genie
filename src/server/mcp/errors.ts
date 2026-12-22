@@ -12,18 +12,19 @@ export interface McpToolErrorPayload {
 const HOW_TO_FIX: Record<string, string> = {
   ALLERGEN_CONFLICT:
     "Pick another dish without the blocked allergen, or choose one of the safe dishes in details.alternatives.",
-  DIET_CONFLICT:
+  DIET_MISMATCH:
     "Pick a dish that matches the stricter effective diet (for example, jain_friendly for Jain eaters).",
   RESTAURANT_CLOSED:
     "This restaurant is closed right now. Call search_restaurants to pick an open one.",
   NOT_IN_YOUR_CITY: "Search and order from restaurants in the user's delivery city.",
   UNSERVED_CITY: "Ask the user to choose one of the six served delivery cities.",
-  CART_RESTAURANT_CONFLICT:
+  EATER_NOT_FOUND: "Check the eater_id or omit it for a shared dish.",
+  CART_OTHER_RESTAURANT:
     "Your cart has items from another restaurant. Call add_to_cart with replace: true or call clear_cart first.",
-  CART_EMPTY: "Add at least one safe dish to the cart before calling preview_order.",
-  OVER_BUDGET:
+  EMPTY_CART: "Add at least one safe dish to the cart before calling preview_order.",
+  NEEDS_ACK_OVER_BUDGET:
     "Remove items, reduce quantities, or ask the user if they want to exceed their budget; only set acknowledge_over_budget: true after explicit approval.",
-  HIGH_VALUE_CONFIRMATION_REQUIRED:
+  NEEDS_ACK_HIGH_VALUE:
     "Orders above ₹2000 need explicit human approval. Show the summary first and only pass acknowledge_high_value: true after the user says yes.",
   OVER_MAX_TOTAL: "Remove items, reduce quantities, or ask the user for a higher max_total.",
   OVER_MAX_ETA:
