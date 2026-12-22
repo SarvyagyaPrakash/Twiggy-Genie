@@ -38,6 +38,7 @@ const HOW_TO_FIX: Record<string, string> = {
     "Cart or profile changed after preview_order. Call view_cart and preview_order again for a fresh confirmation_id.",
   ORDER_CANNOT_CANCEL:
     "This order has already progressed past the stage where it can be cancelled.",
+  CANNOT_CANCEL: "This order has already progressed past the stage where it can be cancelled.",
   DISH_NOT_FOUND: "Check the dish_id from search_restaurants or get_menu and try again.",
   RESTAURANT_NOT_FOUND: "Check the restaurant_id from search_restaurants and try again.",
   CART_ITEM_NOT_FOUND: "Check active cart items with view_cart before updating or removing.",
