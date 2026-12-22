@@ -386,10 +386,17 @@ export async function placeOrder(userId: string, confirmationId: string) {
     }
 
     if (confirmation.usedAt !== null) {
+      const [existingOrder] = await tx
+        .select({ id: orders.id })
+        .from(orders)
+        .where(and(eq(orders.confirmationId, confirmation.id), eq(orders.userId, userId)))
+        .limit(1);
+
       throw new AppError(
         409,
         "CONFIRMATION_USED",
-        "This confirmation ID has already been used. Request a new preview."
+        "This confirmation ID has already been used. Request a new preview.",
+        existingOrder ? { order_id: existingOrder.id } : {}
       );
     }
 
@@ -481,6 +488,22 @@ export async function placeOrder(userId: string, confirmationId: string) {
   });
 
   return getOrderById(userId, createdOrderId);
+}
+
+export async function getLatestOrder(userId: string) {
+  const db = getDb();
+  const [row] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(eq(orders.userId, userId))
+    .orderBy(desc(orders.placedAt))
+    .limit(1);
+
+  if (!row) {
+    throw new AppError(404, "ORDER_NOT_FOUND", "You have no orders yet.");
+  }
+
+  return getOrderById(userId, row.id);
 }
 
 async function syncOrderLifecycle(

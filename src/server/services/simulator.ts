@@ -55,3 +55,27 @@ export function computeSimulatedTimeline(
 export function canCancelOrder(status: OrderStatus): boolean {
   return status === "PLACED" || status === "ACCEPTED";
 }
+
+export function getNextOrderStatus(status: OrderStatus): OrderStatus | null {
+  if (status === "CANCELLED" || status === "DELIVERED") {
+    return null;
+  }
+  const idx = PROGRESSION_STATUSES.indexOf(status);
+  if (idx === -1 || idx + 1 >= PROGRESSION_STATUSES.length) {
+    return null;
+  }
+  return PROGRESSION_STATUSES[idx + 1] ?? null;
+}
+
+export function computeEtaLeftMinutes(
+  placedAt: Date,
+  etaMinutes: number,
+  status: OrderStatus,
+  now = new Date()
+): number {
+  if (status === "CANCELLED" || status === "DELIVERED") {
+    return 0;
+  }
+  const elapsedMinutes = Math.max(0, (now.getTime() - placedAt.getTime()) / 60_000);
+  return Math.max(0, Math.ceil(etaMinutes - elapsedMinutes));
+}

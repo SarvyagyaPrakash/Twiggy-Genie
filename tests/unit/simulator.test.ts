@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { canCancelOrder, computeSimulatedTimeline } from "@/server/services/simulator";
+import {
+  canCancelOrder,
+  computeEtaLeftMinutes,
+  computeSimulatedTimeline,
+  getNextOrderStatus,
+} from "@/server/services/simulator";
 
 describe("order lifecycle simulator", () => {
   const placedAt = new Date("2026-12-22T10:00:00.000Z");
@@ -61,5 +66,17 @@ describe("order lifecycle simulator", () => {
     expect(canCancelOrder("OUT_FOR_DELIVERY")).toBe(false);
     expect(canCancelOrder("DELIVERED")).toBe(false);
     expect(canCancelOrder("CANCELLED")).toBe(false);
+  });
+
+  it("computes next status and remaining ETA minutes", () => {
+    expect(getNextOrderStatus("PLACED")).toBe("ACCEPTED");
+    expect(getNextOrderStatus("DELIVERED")).toBeNull();
+    expect(getNextOrderStatus("CANCELLED")).toBeNull();
+
+    expect(
+      computeEtaLeftMinutes(placedAt, 30, "PLACED", new Date(placedAt.getTime() + 10 * 60_000))
+    ).toBe(20);
+    expect(computeEtaLeftMinutes(placedAt, 30, "DELIVERED", placedAt)).toBe(0);
+    expect(computeEtaLeftMinutes(placedAt, 30, "CANCELLED", placedAt)).toBe(0);
   });
 });
