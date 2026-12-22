@@ -15,6 +15,13 @@
       "when": 1797929319679,
       "tag": "0001_white_nightcrawler",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797937085620,
+      "tag": "0002_yummy_supernaut",
+      "breakpoints": true
     }
   ]
 }
