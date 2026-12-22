@@ -2,12 +2,14 @@ import type { McpToolErrorPayload } from "@/server/mcp/errors";
 import { toToolErrorPayload } from "@/server/mcp/errors";
 
 export interface McpSuccessResult<T extends Record<string, unknown>> {
+  [key: string]: unknown;
   content: Array<{ type: "text"; text: string }>;
   structuredContent: T;
   isError?: false;
 }
 
 export interface McpErrorResult {
+  [key: string]: unknown;
   isError: true;
   content: Array<{ type: "text"; text: string }>;
   structuredContent: McpToolErrorPayload;
