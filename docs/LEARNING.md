@@ -305,3 +305,19 @@
      To prevent two parallel requests from both reading a count of 4 and inserting 6 active tokens.
   2. _Why do we update `tokens.last_used_at` at most once per minute per token instead of on every MCP request?_
      AI assistants often fire several tool calls per second; throttling avoids unnecessary write amplification while still showing users when a token was recently used.
+
+## Part 2 STEP 3 — Shared MCP Plumbing and Error Mapping
+
+- **What we made:**
+  We added error mapping with `how_to_fix` hints in [errors.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/mcp/errors.ts), response builders (`toolOk`/`toolErr`) in [result.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/mcp/result.ts), canonical schema alias handling (`withAliases`) in [aliases.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/mcp/aliases.ts), the timing + logging wrapper (`wrapMcpTool`) in [wrap.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/mcp/wrap.ts), and 6 unit tests in [mcp-plumbing.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/mcp-plumbing.test.ts).
+- **Why we need it:**
+  Every MCP tool needs one consistent place to resolve the user from `ctx.http?.authInfo`, format `structuredContent` + text fallback, turn service errors into actionable `isError: true` hints without leaking stack traces, and log timings without arguments or secrets.
+- **How it works:**
+  `wrapMcpTool` reads `userId` from `ctx.http?.authInfo`, calls the tool handler, formats success with `toolOk`, or catches `AppError` / unknown errors via `toolErr` (returning generic `INTERNAL_ERROR` for unexpected errors). In `finally`, it emits one JSON stdout log line and fire-and-forgets one `mcp_call_log` insert. `withAliases` swaps common field aliases before Zod validation while keeping `tools/list` JSON schemas purely canonical.
+- **How I can check it:**
+  Run `npm run test:unit` (all 6 plumbing unit tests and 42 existing unit tests pass).
+- **2 questions a judge might ask:**
+  1. _Why does `withAliases` wrap `~standard.validate` instead of adding alias fields or `.catchall()` directly to the Zod schema?_
+     Adding aliases or `.catchall()` to the Zod schema pollutes the JSON Schema emitted by `tools/list`; forwarding `~standard.jsonSchema` untouched keeps `tools/list` clean while still accepting sloppy caller spellings at runtime.
+  2. _What does `toToolErrorPayload` do when an unexpected runtime or SQL error is thrown inside a tool handler?_
+     It logs the real error only on the server, returns a generic `INTERNAL_ERROR` code/message with no stack trace or SQL text to the MCP client, and records `error_code = "INTERNAL_ERROR"` in `mcp_call_log`.
