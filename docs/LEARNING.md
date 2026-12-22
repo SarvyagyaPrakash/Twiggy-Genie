@@ -175,3 +175,17 @@
      Because `default_budget` is included in the SHA-256 `cart_hash`, so any restriction or budget change forces a fresh preview and confirmation.
   2. _What happens when a user's city is outside the 6 served cities?_
      `checkCity` allows restaurants rather than blocking with `NOT_IN_YOUR_CITY`, while `searchRestaurants` defaults to the user's profile city unless `?city=` is specified.
+
+## Fix Round STEP 1 — Housekeeping
+
+- **What we changed:**
+  We checked `git status`, `git log origin/main..HEAD`, `git stash list`, and tracked `.env` files, scanned all local stray files by secret-pattern count only, and added `text.txt`, `docs/INTERVIEW_QUESTIONS.md`, `docs/PART1_AUDIT_PROMPT.md`, `docs/PART1_AUDIT_REPORT.md`, and `docs/PART1_FIX_MANUAL_STEPS.md` to `.git/info/exclude`.
+- **Why:**
+  Keeping personal notes, audit files, and scratch files in `.git/info/exclude` keeps `git status` clean without modifying `.gitignore` or committing private files to GitHub.
+- **How it works:**
+  Git reads `.git/info/exclude` locally just like `.gitignore`, except `.git/info/exclude` lives inside `.git/` and is never tracked or pushed. We also counted regex matches (`postgres`, `npg_`, `AUTH_SECRET`) without printing file contents, confirming `text.txt` holds 2 database URLs and should be deleted.
+- **How I can check it:**
+  Run `git status` (shows clean working tree) and `git ls-files | grep -i '\.env'` (shows only `.env.example`).
+- **1 question a judge might ask:**
+  1. _Why use `.git/info/exclude` instead of `.gitignore` for personal notes or audit prompts?_
+     `.gitignore` is shared and committed to the repository, while `.git/info/exclude` stays strictly local to your machine so personal files never clutter the project history.
