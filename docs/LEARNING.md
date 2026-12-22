@@ -159,3 +159,35 @@
      `addCartItem` checks `checkDishForTable` inside the transaction and rejects it with HTTP `422` (`ALLERGEN_CONFLICT`), leaving the cart unchanged.
   2. _What happens if user A tries to `PATCH` or `DELETE` user B's cart item ID?_
      The query joins `carts` with `carts.user_id = userA`, finds no matching row, and returns `404 CART_ITEM_NOT_FOUND`.
+
+## STEP 7 — Safe Cart Operations
+
+- **What we made:**
+  We implemented `GET /api/cart`, `DELETE /api/cart`, `POST /api/cart/items`, `PATCH /api/cart/items/:id`, and `DELETE /api/cart/items/:id` backed by [cart.ts (service)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/cart.ts) and [cart.ts (contracts)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/cart.ts).
+- **Why we need it:**
+  Safety rules must block unsafe items (wrong diet, allergens, closed restaurant, wrong city) _before_ they ever enter a user's cart, and enforce one restaurant per cart and user isolation.
+- **How it works:**
+  Every cart mutation runs inside a database transaction (`db.transaction`). Adding or updating an item verifies `is_open`, `city`, and `checkDishForTable` (supporting shared dishes and table members), rejects items from a different restaurant with `409 CART_OTHER_RESTAURANT` unless `replace = true`, and queries always join/filter by `carts.user_id = userId` so another user's item ID returns `404`.
+- **How I can check it:**
+  Run `npm run lint && npm run typecheck && npm run test && npm run build`, or test `POST /api/cart/items` with a Bearer token from `POST /api/eval/token`.
+- **2 questions a judge might ask:**
+  1. _What happens if a peanut-allergic user tries to add a dish containing peanuts?_
+     `addCartItem` checks `checkDishForTable` inside the transaction and rejects it with HTTP `422` (`ALLERGEN_CONFLICT`), leaving the cart unchanged.
+  2. _What happens if user A tries to `PATCH` or `DELETE` user B's cart item ID?_
+     The query joins `carts` with `carts.user_id = userA`, finds no matching row, and returns `404 CART_ITEM_NOT_FOUND`.
+
+## STEP 8 — Confirmed Ordering & Lifecycle Simulator
+
+- **What we made:**
+  We built `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:id`, and `POST /api/orders/:id/cancel` backed by [orders.ts (service)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/orders.ts), [simulator.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/simulator.ts), and [orders.ts (contracts)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/orders.ts), wired up the [orders page](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/app/orders/page.tsx), and added 3 simulator unit tests in [simulator.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/simulator.test.ts).
+- **Why we need it:**
+  An AI or user must never place an order directly from a cart without first seeing a full safety receipt and confirming; and if two requests race with the same confirmation ID, only one order may ever be created.
+- **How it works:**
+  `previewOrder` runs every safety check (open, city, diet, allergens, table mode, `max_total`, `> 2000`, `default_budget`) and, only if all pass, mints a 32-byte random `confirmation_id` whose HMAC hash is stored alongside a SHA-256 `cart_hash` and 10-minute expiry. `placeOrder` runs in one transaction: it locks the cart row with `FOR UPDATE`, verifies ownership, expiry, `used_at IS NULL`, `cart_hash` unchanged, and all safety rules again, marks the confirmation used via `UPDATE ... WHERE used_at IS NULL RETURNING`, creates the order snapshots, and clears the cart. When orders are read, `syncOrderLifecycle` computes the simulated status (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) from `placed_at` and `SIM_STEP_SECONDS` (default 30) and inserts missing events idempotently.
+- **How I can check it:**
+  Run `npm run test:unit` (31 unit tests pass) and `npm run build`.
+- **2 questions a judge might ask:**
+  1. _What prevents two parallel `POST /api/orders` calls with the same `confirmation_id` from creating two orders?_
+     We lock the user's cart row (`FOR UPDATE`), atomically mark the confirmation used (`UPDATE ... WHERE used_at IS NULL RETURNING`), and also have a `UNIQUE` constraint on `orders.confirmation_id`.
+  2. _How does the order status progress without a background cron job on serverless?_
+     Whenever an order is read or cancelled, `computeSimulatedTimeline` calculates how many `SIM_STEP_SECONDS` steps have elapsed since `placed_at` (unless `CANCELLED`) and upserts missing `order_events` idempotently.
