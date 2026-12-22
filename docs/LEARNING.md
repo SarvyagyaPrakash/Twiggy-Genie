@@ -369,3 +369,19 @@
      If a client or network retry re-sends `place_order` after the order already succeeded, returning `details.order_id` lets the agent immediately call `track_order` to recover instead of confusing the user or creating a duplicate order.
   2. _Why do `preview_order` and `place_order` keep `next_step` and acknowledgment rules strictly in server text and code?_
      Putting workflow instructions in server-owned text and enforcing confirmation hashes in Postgres ensures untrusted restaurant or dish names can never trick the agent into skipping human approval.
+
+## Part 2 STEP 7 — MCP Integration Tests & Client Compatibility Matrix
+
+- **What we made:**
+  We added 9 end-to-end Streamable HTTP integration tests in [mcp.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/integration/mcp.test.ts) (covering all 12 tools, auth failures, happy path, allergen/diet/closed/city traps, confirmation races/replays, high-value/max_eta guards, cross-user isolation, prompt-injection stripping, aliases, response sizes, and sub-second timings) plus [mcp-smoke.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/scripts/mcp-smoke.ts), and proved compatibility across SDK v2, SDK v1 (`@modelcontextprotocol/sdk@1`), Python `mcp`, and raw `curl` JSON-RPC.
+- **Why we need it:**
+  Testing only service functions in Node does not prove the HTTP transport, Bearer middleware, CORS, trailing-slash rewrite, and real MCP client SDKs work together across protocol versions.
+- **How it works:**
+  `mcp.test.ts` spawns `next start` with `SIM_STEP_SECONDS=4`, connects over HTTP using `@modelcontextprotocol/client`, runs all trap flows against the dev Neon database, and cleans up created users. `mcp-smoke.ts` reads `TWIGGY_TOKEN` from the environment (never CLI arguments) so tokens stay out of shell history.
+- **How I can check it:**
+  Run `npm run build && npm run test` (all 83 unit + integration tests pass), or run `TWIGGY_TOKEN=... npx tsx scripts/mcp-smoke.ts http://127.0.0.1:3102`.
+- **2 questions a judge might ask:**
+  1. _Why does `scripts/mcp-smoke.ts` read the Bearer token from `TWIGGY_TOKEN` instead of a command-line argument?_
+     Command-line arguments are visible to other local users in `ps` output and saved in shell history, whereas environment variables keep the token out of process lists and logs.
+  2. _What happens if an older client sends `tools/call` without first sending `initialize` or `Mcp-Session-Id`?_
+     Because `mcp-handler` runs in stateless Streamable HTTP fallback mode for 2025-era requests, `tools/call` still succeeds (`200 OK`) as long as the `Authorization: Bearer` header is valid.
