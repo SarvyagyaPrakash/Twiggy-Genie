@@ -4,10 +4,15 @@ import { KNOWN_ALLERGENS, type Diet, type VegType } from "@/server/contracts/saf
 import { checkAllergens, normalizeAllergen, normalizeAllergens } from "@/server/safety/allergens";
 import { checkCity, checkRestaurantOpen } from "@/server/safety/availability";
 import { checkDiet } from "@/server/safety/diet";
-import { calculateEtaMinutes, calculateTravelMinutes, haversineKm } from "@/server/safety/eta";
+import {
+  calculateEtaMinutes,
+  calculateTravelMinutes,
+  checkMaxEta,
+  haversineKm,
+} from "@/server/safety/eta";
 import { calculateTotal, checkMoneyRules } from "@/server/safety/money";
 import { mergeAllergens, mergeDiet } from "@/server/safety/stricter";
-import { checkDishForTable } from "@/server/safety/table";
+import { checkDishForTable, suggestAlternatives } from "@/server/safety/table";
 
 describe("diet rules", () => {
   const cases: Array<{ diet: Diet; vegType: VegType; jainFriendly: boolean; expectedOk: boolean }> =
@@ -212,5 +217,96 @@ describe("ETA calculation", () => {
       prepMinutesList: [10, 18, 15],
     });
     expect(eta).toBeGreaterThan(18);
+  });
+
+  it("checks max_eta limit cleanly", () => {
+    expect(checkMaxEta(28, null).ok).toBe(true);
+    expect(checkMaxEta(28, 28).ok).toBe(true);
+    const over = checkMaxEta(35, 30);
+    expect(over.ok).toBe(false);
+    expect(over.code).toBe("OVER_MAX_ETA");
+  });
+});
+
+describe("suggestAlternatives", () => {
+  const owner = { diet: "veg" as const, allergens: ["peanut" as const] };
+  const members = [{ id: "m1", displayName: "Jain", diet: "jain" as const, allergens: [] }];
+
+  it("returns up to 3 safe alternatives, preferring same veg_type and closest price", () => {
+    const alts = suggestAlternatives({
+      targetDish: { id: "D0", vegType: "veg", price: 200 },
+      owner,
+      members,
+      candidates: [
+        {
+          id: "D1",
+          name: "Peanut Curry",
+          vegType: "veg",
+          jainFriendly: true,
+          allergens: ["peanut"],
+          price: 200,
+          spiceLevel: 2,
+          prepMinutes: 10,
+          rating: 4.8,
+        },
+        {
+          id: "D2",
+          name: "Non-Jain Veg",
+          vegType: "veg",
+          jainFriendly: false,
+          allergens: [],
+          price: 205,
+          spiceLevel: 2,
+          prepMinutes: 10,
+          rating: 4.9,
+        },
+        {
+          id: "D3",
+          name: "Safe Jain Far Price",
+          vegType: "veg",
+          jainFriendly: true,
+          allergens: [],
+          price: 380,
+          spiceLevel: 1,
+          prepMinutes: 12,
+          rating: 4.5,
+        },
+        {
+          id: "D4",
+          name: "Safe Jain Close Price",
+          vegType: "veg",
+          jainFriendly: true,
+          allergens: [],
+          price: 210,
+          spiceLevel: 1,
+          prepMinutes: 12,
+          rating: 4.3,
+        },
+        {
+          id: "D5",
+          name: "Safe Jain Exact Price",
+          vegType: "veg",
+          jainFriendly: true,
+          allergens: [],
+          price: 200,
+          spiceLevel: 2,
+          prepMinutes: 15,
+          rating: 4.1,
+        },
+        {
+          id: "D6",
+          name: "Safe Jain Extra",
+          vegType: "veg",
+          jainFriendly: true,
+          allergens: [],
+          price: 250,
+          spiceLevel: 2,
+          prepMinutes: 10,
+          rating: 4.0,
+        },
+      ],
+    });
+
+    expect(alts.map((a) => a.dish_id)).toEqual(["D5", "D4", "D6"]);
   });
 });

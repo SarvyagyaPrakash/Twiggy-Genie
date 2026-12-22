@@ -854,4 +854,22 @@ describe("integration: safety and ordering traps (dev DB)", () => {
     );
     expect(ctrlPlace.status).toBe(201);
   });
+
+  it("16. preview refuses with OVER_MAX_ETA when cart ETA exceeds max_eta", async () => {
+    const token = await createIsolatedEvalToken({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 500,
+    });
+    await cartItemsPost(
+      jsonReq("http://localhost/api/cart/items", "POST", { dish_id: "D0001", quantity: 1 }, token)
+    );
+    const blocked = await previewPost(
+      jsonReq("http://localhost/api/orders/preview", "POST", { max_eta: 1 }, token)
+    );
+    expect(blocked.status).toBe(422);
+    const body = (await blocked.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("OVER_MAX_ETA");
+  });
 });
