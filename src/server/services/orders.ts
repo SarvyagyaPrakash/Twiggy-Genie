@@ -160,6 +160,7 @@ async function evaluateCartForOrder(
       diet: profiles.diet,
       allergens: profiles.allergens,
       defaultBudget: profiles.defaultBudget,
+      updatedAt: profiles.updatedAt,
     })
     .from(profiles)
     .where(eq(profiles.userId, userId))
@@ -276,6 +277,7 @@ async function evaluateCartForOrder(
 
   return {
     cart,
+    profileUpdatedAt: profile.updatedAt,
     restaurant,
     items,
     total,
@@ -320,6 +322,7 @@ export async function previewOrder(
     cartHash: evalResult.cartHash,
     total: evalResult.total,
     expiresAt,
+    createdAt: sql`clock_timestamp()`,
   });
 
   return {
@@ -406,7 +409,12 @@ export async function placeOrder(userId: string, confirmationId: string) {
       });
     }
 
-    if (evalResult.cartHash !== confirmation.cartHash || evalResult.total !== confirmation.total) {
+    if (
+      evalResult.cartHash !== confirmation.cartHash ||
+      evalResult.total !== confirmation.total ||
+      evalResult.cart.updatedAt > confirmation.createdAt ||
+      evalResult.profileUpdatedAt > confirmation.createdAt
+    ) {
       throw new AppError(
         409,
         "CART_CHANGED",

@@ -217,3 +217,17 @@
 - **1 question a judge might ask:**
   1. _What happened before when an eval user in `"Goa"` fetched a menu in Delhi, and how did we fix it?_
      Previously `resolveUserCoordinates` fell back to Bengaluru coordinates, which computed cross-country travel time; now when a city has no restaurants and the user has no coordinates, ETA falls back to the restaurant's own coordinates plus a flat 15 minutes of travel (`eta_estimated: true`).
+
+## Fix Round STEP 4 — Confirmation Stays Dead After Post-Preview Changes
+
+- **What we changed:**
+  We added 5 sub-tests in test #15 of [api.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/integration/api.test.ts) (budget lowered, allergen added, diet tightened, quantity changed, and control case) and updated [orders.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/orders.ts), [profile.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/profile.ts), and [cart.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/cart.ts) so `placeOrder` rejects any confirmation created before `carts.updatedAt` or `profiles.updatedAt` (using Postgres `clock_timestamp()`).
+- **Why:**
+  Running the new test first exposed a real bug: if a user changed their profile or cart after preview and then restored the old values, the old `cartHash` matched again and the stale `confirmation_id` succeeded.
+- **How it works:**
+  `previewOrder` records `confirmations.createdAt` using Postgres `clock_timestamp()`, and every profile or cart update sets `updatedAt = clock_timestamp()`. In `placeOrder`, safety checks (`422`) and `cartHash` (`409 CART_CHANGED`) run first, and comparing `cart.updatedAt > confirmation.createdAt || profileUpdatedAt > confirmation.createdAt` keeps the old confirmation dead even after restoring the profile or cart.
+- **How I can check it:**
+  Run `npm run test:integration` (all 15 integration tests pass).
+- **1 question a judge might ask:**
+  1. _Why did we use Postgres `clock_timestamp()` instead of `new Date()` when comparing `confirmations.createdAt` with `profiles.updatedAt` and `carts.updatedAt`?_
+     To avoid clock skew between the serverless Node process and the Neon Postgres database server.

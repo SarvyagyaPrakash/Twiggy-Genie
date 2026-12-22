@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { AppError } from "@/server/contracts/errors";
 import type { Diet, KnownAllergen, VegType } from "@/server/contracts/safety";
 import { getDb, type AppDatabase } from "@/server/db/client";
@@ -263,7 +263,7 @@ export async function addCartItem(
 
     await tx
       .update(carts)
-      .set({ restaurantId: dishRow.restaurantId, updatedAt: new Date() })
+      .set({ restaurantId: dishRow.restaurantId, updatedAt: sql`clock_timestamp()` })
       .where(eq(carts.id, cart.id));
 
     const eaterId = input.eater_id ?? null;
@@ -371,7 +371,10 @@ export async function updateCartItemQuantity(userId: string, itemId: string, qua
     }
 
     await tx.update(cartItems).set({ quantity }).where(eq(cartItems.id, item.id));
-    await tx.update(carts).set({ updatedAt: new Date() }).where(eq(carts.id, item.cartId));
+    await tx
+      .update(carts)
+      .set({ updatedAt: sql`clock_timestamp()` })
+      .where(eq(carts.id, item.cartId));
   });
 
   return getCart(userId);
@@ -407,7 +410,7 @@ export async function deleteCartItem(userId: string, itemId: string) {
       .update(carts)
       .set({
         restaurantId: remaining.length === 0 ? null : undefined,
-        updatedAt: new Date(),
+        updatedAt: sql`clock_timestamp()`,
       })
       .where(eq(carts.id, item.cartId));
   });
@@ -423,7 +426,7 @@ export async function clearCart(userId: string) {
     await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
     await tx
       .update(carts)
-      .set({ restaurantId: null, updatedAt: new Date() })
+      .set({ restaurantId: null, updatedAt: sql`clock_timestamp()` })
       .where(eq(carts.id, cart.id));
   });
 

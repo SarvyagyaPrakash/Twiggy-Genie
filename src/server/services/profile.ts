@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import { AppError } from "@/server/contracts/errors";
 import type { Diet } from "@/server/contracts/safety";
 import { getDb } from "@/server/db/client";
@@ -58,9 +58,9 @@ export async function updateProfile(
     diet?: Diet;
     allergens?: string[];
     defaultBudget?: number | null;
-    updatedAt: Date;
+    updatedAt: SQL;
   } = {
-    updatedAt: new Date(),
+    updatedAt: sql`clock_timestamp()`,
   };
 
   if (input.name !== undefined) updates.name = input.name;
