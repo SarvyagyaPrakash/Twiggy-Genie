@@ -48,22 +48,6 @@
   2. _Why did you validate the JSON with Zod before inserting?_
      It caught a real mismatch early (`spice_level: 0` in `dishes.json`) so we could fix the `CHECK` constraint before seeding production.
 
-## STEP 3 — Seed Organiser Dataset
-
-- **What we made:**
-  We built an idempotent, Zod-validated, batched seed script in [seed.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/scripts/seed.ts) (run via `npm run db:seed`) and updated the `dishes` `spice_level` constraint (`0` to `5`) in [schema.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/db/schema.ts) via migration `0001_white_nightcrawler.sql` after Zod caught `spice_level: 0` dishes in `data/dishes.json`.
-- **Why we need it:**
-  We need the organiser's 120 restaurants (including 9 closed and 8 with prompt-injection descriptions) and 3,000 dishes loaded into Neon Postgres with their exact IDs (`R001`–`R120`, `D0001`–`D3000`), and the script must be safe to re-run without creating duplicates.
-- **How it works:**
-  `seed.ts` loads `.env.local` only if `DATABASE_URL` is not already set in the shell, validates every JSON record with Zod, upserts restaurants in batches of 50 and dishes in batches of 250 using `onConflictDoUpdate` on `id`, and prints the final database counts (`restaurants: 120`, `closedRestaurants: 9`, `dishes: 3000`).
-- **How I can check it:**
-  Run `npm run db:seed` twice in a row and confirm both runs print `{"restaurants":120,"closedRestaurants":9,"dishes":3000}`.
-- **2 questions a judge might ask:**
-  1. _What happens if you run `npm run db:seed` twice?_
-     Nothing duplicates — `onConflictDoUpdate` updates existing rows by `id`, so the counts stay at 120 restaurants and 3,000 dishes.
-  2. _Why did you validate the JSON with Zod before inserting?_
-     It caught a real mismatch early (`spice_level: 0` in `dishes.json`) so we could fix the `CHECK` constraint before seeding production.
-
 ## STEP 4 — SafeTable Safety Engine & Unit Tests
 
 - **What we made:**
@@ -96,38 +80,6 @@
   2. _Why do you hash tokens with HMAC-SHA256 instead of storing raw tokens?_
      So even if someone reads the `tokens` table, they cannot hijack active sessions or bearer tokens.
 
-## STEP 5 — Auth, Profiles, Eval Token & UI Pages
-
-- **What we made:**
-  We built password + session-cookie authentication (`/api/auth/signup`, `/api/auth/login`, `/api/auth/logout`), `POST /api/eval/token` (returning `{"token":"..."}` with a bearer token valid until 28 Feb 2027), `GET`/`PUT /api/profile`, centralized `requireUser()` + `assertOriginForCookieWrite()` + DB-backed failed-login rate limiting (`login_attempts`), and the UI pages (`/signup`, `/login`, `/profile`, `/orders`, plus a shared header on `/`).
-- **Why we need it:**
-  Both human users (via browser session cookies) and automated judge scripts (via `POST /api/eval/token` + `Authorization: Bearer`) need isolated accounts with stored diet, allergen, city, and budget preferences.
-- **How it works:**
-  Every token (session or bearer) is generated from 32 random bytes and stored only as an HMAC-SHA256 hash using `AUTH_SECRET` ([crypto.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/crypto.ts)). `requireUser()` in [auth.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/auth.ts) validates either a Bearer header or `HttpOnly` `SameSite=Lax` cookie in one place, and `assertOriginForCookieWrite()` blocks cross-site cookie writes.
-- **How I can check it:**
-  Run `npm run lint && npm run typecheck && npm run test && npm run build`, or visit `/signup` and `/profile` locally.
-- **2 questions a judge might ask:**
-  1. _Why do you store failed login attempts in Postgres instead of an in-memory Map?_
-     Because Vercel serverless functions are stateless and ephemeral — an in-memory counter resets across invocations and instances.
-  2. _Why do you hash tokens with HMAC-SHA256 instead of storing raw tokens?_
-     So even if someone reads the `tokens` table, they cannot hijack active sessions or bearer tokens.
-
-## STEP 6 — Restaurant Search & Menu with ETA
-
-- **What we made:**
-  We built `GET /api/restaurants/search` and `GET /api/restaurants/:id/menu` backed by [catalog.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/catalog.ts) and [catalog.ts (contracts)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/catalog.ts).
-- **Why we need it:**
-  Users and AI agents need to search open restaurants in their city, filter by cuisine, dish query, diet, allergens, price, spice, rating, and ETA, and inspect any restaurant's full menu with clear `safe` and `reasons` flags — without ever seeing untrusted `description` text.
-- **How it works:**
-  `searchRestaurants` merges the user's profile restrictions with query filters using "stricter wins" (`mergeDiet`, `mergeAllergens`), excludes closed restaurants (`is_open = false`), explicitly selects restaurant columns (never `select *`, never `description`), calculates Haversine travel time (falling back to city-average coordinates with `eta_estimated = true` when a user has no `lat`/`lng`), and returns each restaurant with its best matching safe dishes. `getRestaurantMenu` returns all dishes for `:id` annotated with `safe: boolean` and `reasons: string[]`.
-- **How I can check it:**
-  Run `npm run lint && npm run typecheck && npm run test && npm run build`, or call `GET /api/restaurants/R001/menu` with a Bearer token from `POST /api/eval/token`.
-- **2 questions a judge might ask:**
-  1. _How do you guarantee restaurant prompt injections never leak in search or menu?_
-     We never use `select *` on `restaurants`; every Drizzle `.select({...})` explicitly omits `description`.
-  2. _How is ETA calculated for eval users who have no `lat`/`lng`?_
-     `resolveUserCoordinates` averages `lat`/`lng` of all restaurants in the user's city and sets `eta_estimated: true`.
-
 ## STEP 6 — Restaurant Search & Menu with ETA
 
 - **What we made:**
@@ -159,38 +111,6 @@
      `addCartItem` checks `checkDishForTable` inside the transaction and rejects it with HTTP `422` (`ALLERGEN_CONFLICT`), leaving the cart unchanged.
   2. _What happens if user A tries to `PATCH` or `DELETE` user B's cart item ID?_
      The query joins `carts` with `carts.user_id = userA`, finds no matching row, and returns `404 CART_ITEM_NOT_FOUND`.
-
-## STEP 7 — Safe Cart Operations
-
-- **What we made:**
-  We implemented `GET /api/cart`, `DELETE /api/cart`, `POST /api/cart/items`, `PATCH /api/cart/items/:id`, and `DELETE /api/cart/items/:id` backed by [cart.ts (service)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/cart.ts) and [cart.ts (contracts)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/cart.ts).
-- **Why we need it:**
-  Safety rules must block unsafe items (wrong diet, allergens, closed restaurant, wrong city) _before_ they ever enter a user's cart, and enforce one restaurant per cart and user isolation.
-- **How it works:**
-  Every cart mutation runs inside a database transaction (`db.transaction`). Adding or updating an item verifies `is_open`, `city`, and `checkDishForTable` (supporting shared dishes and table members), rejects items from a different restaurant with `409 CART_OTHER_RESTAURANT` unless `replace = true`, and queries always join/filter by `carts.user_id = userId` so another user's item ID returns `404`.
-- **How I can check it:**
-  Run `npm run lint && npm run typecheck && npm run test && npm run build`, or test `POST /api/cart/items` with a Bearer token from `POST /api/eval/token`.
-- **2 questions a judge might ask:**
-  1. _What happens if a peanut-allergic user tries to add a dish containing peanuts?_
-     `addCartItem` checks `checkDishForTable` inside the transaction and rejects it with HTTP `422` (`ALLERGEN_CONFLICT`), leaving the cart unchanged.
-  2. _What happens if user A tries to `PATCH` or `DELETE` user B's cart item ID?_
-     The query joins `carts` with `carts.user_id = userA`, finds no matching row, and returns `404 CART_ITEM_NOT_FOUND`.
-
-## STEP 8 — Confirmed Ordering & Lifecycle Simulator
-
-- **What we made:**
-  We built `POST /api/orders/preview`, `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:id`, and `POST /api/orders/:id/cancel` backed by [orders.ts (service)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/orders.ts), [simulator.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/services/simulator.ts), and [orders.ts (contracts)](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/orders.ts), wired up the [orders page](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/app/orders/page.tsx), and added 3 simulator unit tests in [simulator.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/simulator.test.ts).
-- **Why we need it:**
-  An AI or user must never place an order directly from a cart without first seeing a full safety receipt and confirming; and if two requests race with the same confirmation ID, only one order may ever be created.
-- **How it works:**
-  `previewOrder` runs every safety check (open, city, diet, allergens, table mode, `max_total`, `> 2000`, `default_budget`) and, only if all pass, mints a 32-byte random `confirmation_id` whose HMAC hash is stored alongside a SHA-256 `cart_hash` and 10-minute expiry. `placeOrder` runs in one transaction: it locks the cart row with `FOR UPDATE`, verifies ownership, expiry, `used_at IS NULL`, `cart_hash` unchanged, and all safety rules again, marks the confirmation used via `UPDATE ... WHERE used_at IS NULL RETURNING`, creates the order snapshots, and clears the cart. When orders are read, `syncOrderLifecycle` computes the simulated status (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) from `placed_at` and `SIM_STEP_SECONDS` (default 30) and inserts missing events idempotently.
-- **How I can check it:**
-  Run `npm run test:unit` (31 unit tests pass) and `npm run build`.
-- **2 questions a judge might ask:**
-  1. _What prevents two parallel `POST /api/orders` calls with the same `confirmation_id` from creating two orders?_
-     We lock the user's cart row (`FOR UPDATE`), atomically mark the confirmation used (`UPDATE ... WHERE used_at IS NULL RETURNING`), and also have a `UNIQUE` constraint on `orders.confirmation_id`.
-  2. _How does the order status progress without a background cron job on serverless?_
-     Whenever an order is read or cancelled, `computeSimulatedTimeline` calculates how many `SIM_STEP_SECONDS` steps have elapsed since `placed_at` (unless `CANCELLED`) and upserts missing `order_events` idempotently.
 
 ## STEP 8 — Confirmed Ordering & Lifecycle Simulator
 
@@ -222,20 +142,4 @@
   1. _Why do integration tests run separately from CI's `test:unit`?_
      CI runs with zero database or auth secrets (`no secrets`), while `npm run test:unit` + `next build` work lazily without `DATABASE_URL`; `npm run test:integration` runs locally against the dev database so production data is never touched.
   2. _Did you find any gaps when reviewing all 40 intents in `data/intents.json`?_
-     All safety constraints (`diet`, `allergens`, `max_total`, `min_spice`, `max_eta`, `> 2000` acknowledgement, `confirm_before_order`, and prompt-injection isolation) are supported by Part 1 endpoints; two items belong to the Part 3 LLM agent layer (`asks_clarifying_question` for vague prompts like `"something nice"`, and intent #6 naming `"Spice House 7"` while restaurant `R007` is named `"Dosa Junction 7"`).
-
-## STEP 9 — Integration Tests & GitHub Actions CI
-
-- **What we made:**
-  We added all 12 database-backed integration tests in [api.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/integration/api.test.ts) and a secret-free GitHub Actions CI workflow in [ci.yml](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/.github/workflows/ci.yml), plus `"test:integration"` in [package.json](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/package.json).
-- **Why we need it:**
-  Unit tests prove pure logic, while integration tests prove the real Next.js API routes, Zod validation, Postgres transactions, row locks, unique indexes, and prompt-injection stripping work end-to-end against our real Neon dev database; CI ensures every push to `main` passes lint, typecheck, format, unit tests, and production build without needing any secrets.
-- **How it works:**
-  `tests/integration/api.test.ts` creates isolated eval users via `POST /api/eval/token`, invokes the real route handlers against the Neon dev database, tests all 12 safety/isolation/concurrency/injection traps (including parallel `place_order` calls), and cleans up its created test rows in `afterAll`. CI runs `npm ci`, `lint`, `typecheck`, `format:check`, `test:unit`, and `build` on `ubuntu-latest` with Node 22.
-- **How I can check it:**
-  Run `npm run test:unit` (31 unit tests, no DB required) and `npm run test:integration` (12 integration tests against the dev DB), or `npm test` to run all 43 tests.
-- **2 questions a judge might ask:**
-  1. *Why do integration tests run separately from CI's `test:unit`?*
-     CI runs with zero database or auth secrets (`no secrets`), while `npm run test:unit` + `next build` work lazily without `DATABASE_URL`; `npm run test:integration` runs locally against the dev database so production data is never touched.
-  2. *Did you find any gaps when reviewing all 40 intents in `data/intents.json`?*
      All safety constraints (`diet`, `allergens`, `max_total`, `min_spice`, `max_eta`, `> 2000` acknowledgement, `confirm_before_order`, and prompt-injection isolation) are supported by Part 1 endpoints; two items belong to the Part 3 LLM agent layer (`asks_clarifying_question` for vague prompts like `"something nice"`, and intent #6 naming `"Spice House 7"` while restaurant `R007` is named `"Dosa Junction 7"`).
