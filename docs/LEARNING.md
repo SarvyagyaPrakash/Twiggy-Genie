@@ -385,3 +385,19 @@
      Command-line arguments are visible to other local users in `ps` output and saved in shell history, whereas environment variables keep the token out of process lists and logs.
   2. _What happens if an older client sends `tools/call` without first sending `initialize` or `Mcp-Session-Id`?_
      Because `mcp-handler` runs in stateless Streamable HTTP fallback mode for 2025-era requests, `tools/call` still succeeds (`200 OK`) as long as the `Authorization: Bearer` header is valid.
+
+## Part 2 STEP 8 — Scripted 24-Scenario MCP Trap Suite
+
+- **What we made:**
+  We created [mcp-e2e.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/scripts/mcp-e2e.ts) and wired `"mcp:e2e": "tsx scripts/mcp-e2e.ts"` in [package.json](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/package.json). It runs 24 deterministic trap scenarios over real Streamable HTTP MCP calls with no LLM needed.
+- **Why we need it:**
+  We need a fast, repeatable CLI suite that works against both `next start` and the live Vercel deployment to catch regressions across allergens, diets, closed/cross-city restaurants, stale/reused confirmations, high-value/budget/ETA limits, and prompt injections.
+- **How it works:**
+  Each scenario mints an isolated eval token via `POST /api/eval/token`, connects with `@modelcontextprotocol/client`, executes the scripted tool sequence, asserts the safety or error expectation, prints a Markdown-style summary table with timings, and exits non-zero on any failure.
+- **How I can check it:**
+  Start the app (`npm run start`) and run `npm run mcp:e2e -- http://127.0.0.1:3000`.
+- **2 questions a judge might ask:**
+  1. _Why does `scripts/mcp-e2e.ts` mint fresh eval users over HTTP instead of writing directly to the database?_
+     So the exact same script runs safely against both a local server and the deployed Vercel URL without needing production database credentials.
+  2. _Why did scenario 23 need a second open Bengaluru restaurant instead of a random dish ID from another restaurant?_
+     If the second dish is in a different city, `checkCity` rejects it with `NOT_IN_YOUR_CITY` before the single-restaurant cart conflict check (`CART_OTHER_RESTAURANT`) runs.
