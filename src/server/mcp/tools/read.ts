@@ -19,11 +19,11 @@ const getProfileOutputSchema = z.object({
   name: z.string(),
   city: z.string(),
   address_line: z.string(),
-  lat: z.number().nullable(),
-  lng: z.number().nullable(),
+  lat: z.number().optional(),
+  lng: z.number().optional(),
   diet: dietSchema,
   allergens: z.array(z.string()),
-  default_budget: z.number().int().nullable(),
+  default_budget: z.number().int().optional(),
   updated_at: z.string(),
 });
 
@@ -162,7 +162,7 @@ export const viewCartOutputSchema = z.object({
       is_open: z.boolean(),
       price_band: z.number().int(),
     })
-    .nullable(),
+    .optional(),
   items: z.array(
     z.object({
       id: z.string(),
@@ -174,31 +174,33 @@ export const viewCartOutputSchema = z.object({
       price: z.number().int(),
       prep_minutes: z.number().int(),
       quantity: z.number().int(),
-      eater_id: z.string().nullable(),
+      eater_id: z.string().optional(),
       line_total: z.number().int(),
       safe: z.boolean(),
     })
   ),
   total: z.number().int(),
-  eta_minutes: z.number().int().nullable(),
+  eta_minutes: z.number().int().optional(),
   eta_estimated: z.boolean(),
 });
 
 export function formatCartForMcp(cart: Awaited<ReturnType<typeof getCart>>) {
   return {
     cart_id: cart.cart_id,
-    restaurant: cart.restaurant
+    ...(cart.restaurant
       ? {
-          restaurant_id: cart.restaurant.id,
-          name: cart.restaurant.name,
-          city: cart.restaurant.city,
-          cuisine: cart.restaurant.cuisine,
-          rating: cart.restaurant.rating,
-          open_hours: cart.restaurant.open_hours,
-          is_open: cart.restaurant.is_open,
-          price_band: cart.restaurant.price_band,
+          restaurant: {
+            restaurant_id: cart.restaurant.id,
+            name: cart.restaurant.name,
+            city: cart.restaurant.city,
+            cuisine: cart.restaurant.cuisine,
+            rating: cart.restaurant.rating,
+            open_hours: cart.restaurant.open_hours,
+            is_open: cart.restaurant.is_open,
+            price_band: cart.restaurant.price_band,
+          },
         }
-      : null,
+      : {}),
     items: cart.items.map((item) => ({
       id: item.id,
       dish_id: item.dish_id,
@@ -209,12 +211,12 @@ export function formatCartForMcp(cart: Awaited<ReturnType<typeof getCart>>) {
       price: item.price,
       prep_minutes: item.prep_minutes,
       quantity: item.quantity,
-      eater_id: item.eater_id,
+      ...(item.eater_id !== null ? { eater_id: item.eater_id } : {}),
       line_total: item.line_total,
       safe: item.safe,
     })),
     total: cart.total,
-    eta_minutes: cart.eta_minutes,
+    ...(cart.eta_minutes !== null ? { eta_minutes: cart.eta_minutes } : {}),
     eta_estimated: cart.eta_estimated,
   };
 }
@@ -233,8 +235,15 @@ export function registerReadTools(server: McpServer): void {
     wrapMcpTool("get_profile", async (_args, userId) => {
       const profile = await getProfile(userId);
       return {
-        ...profile,
+        user_id: profile.user_id,
+        name: profile.name,
+        city: profile.city,
+        address_line: profile.address_line,
+        ...(profile.lat !== null ? { lat: profile.lat } : {}),
+        ...(profile.lng !== null ? { lng: profile.lng } : {}),
         diet: profile.diet as z.infer<typeof dietSchema>,
+        allergens: profile.allergens,
+        ...(profile.default_budget !== null ? { default_budget: profile.default_budget } : {}),
         updated_at: profile.updated_at.toISOString(),
       };
     })

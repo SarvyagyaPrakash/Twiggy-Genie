@@ -24,7 +24,6 @@ const addToCartInputSchema = withAliases(
     eater_id: z
       .string()
       .uuid()
-      .nullable()
       .optional()
       .describe("Optional table member UUID; omit for shared dish checked against everyone"),
     replace: z

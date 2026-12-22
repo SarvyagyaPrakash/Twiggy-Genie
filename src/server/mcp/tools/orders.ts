@@ -20,18 +20,11 @@ const NEXT_STEP_MESSAGE =
 
 const previewOrderInputSchema = withAliases(
   z.object({
-    max_total: z
-      .number()
-      .int()
-      .positive()
-      .nullable()
-      .optional()
-      .describe("Optional maximum total in rupees"),
+    max_total: z.number().int().positive().optional().describe("Optional maximum total in rupees"),
     max_eta: z
       .number()
       .int()
       .positive()
-      .nullable()
       .optional()
       .describe("Optional maximum delivery ETA in minutes"),
     acknowledge_over_budget: z
@@ -65,7 +58,7 @@ const previewOrderOutputSchema = z.object({
       price: z.number().int(),
       quantity: z.number().int(),
       line_total: z.number().int(),
-      eater_id: z.string().nullable(),
+      eater_id: z.string().optional(),
     })
   ),
   total: z.number().int(),
@@ -119,7 +112,7 @@ const placeOrderOutputSchema = z.object({
       price: z.number().int(),
       quantity: z.number().int(),
       line_total: z.number().int(),
-      eater_id: z.string().nullable(),
+      eater_id: z.string().optional(),
     })
   ),
 });
@@ -145,9 +138,9 @@ const trackOrderOutputSchema = z.object({
   status: z.enum(ORDER_STATUSES),
   eta_minutes: z.number().int(),
   eta_left_minutes: z.number().int(),
-  next_status: z.enum(ORDER_STATUSES).nullable(),
+  next_status: z.enum(ORDER_STATUSES).optional(),
   placed_at: z.string(),
-  cancelled_at: z.string().nullable(),
+  cancelled_at: z.string().optional(),
   events: z.array(
     z.object({
       status: z.enum(ORDER_STATUSES),
@@ -172,7 +165,7 @@ const cancelOrderInputSchema = withAliases(
 const cancelOrderOutputSchema = z.object({
   order_id: z.string(),
   status: z.enum(ORDER_STATUSES),
-  cancelled_at: z.string().nullable(),
+  cancelled_at: z.string().optional(),
   events: z.array(
     z.object({
       status: z.enum(ORDER_STATUSES),
@@ -215,6 +208,14 @@ export function registerOrderTools(server: McpServer): void {
 
       return {
         ...preview,
+        items: preview.items.map((item) => ({
+          dish_id: item.dish_id,
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity,
+          line_total: item.line_total,
+          ...(item.eater_id !== null ? { eater_id: item.eater_id } : {}),
+        })),
         warnings,
         next_step: NEXT_STEP_MESSAGE,
       };
@@ -254,7 +255,7 @@ export function registerOrderTools(server: McpServer): void {
             price: item.price,
             quantity: item.quantity,
             line_total: item.line_total,
-            eater_id: item.eater_id,
+            ...(item.eater_id !== null ? { eater_id: item.eater_id } : {}),
           })),
         };
       } catch (err) {
@@ -285,6 +286,7 @@ export function registerOrderTools(server: McpServer): void {
         : await getLatestOrder(userId);
 
       const status = order.status as OrderStatus;
+      const nextStatus = getNextOrderStatus(status);
       return {
         order_id: order.id,
         restaurant_id: order.restaurant_id,
@@ -296,9 +298,9 @@ export function registerOrderTools(server: McpServer): void {
           order.eta_minutes,
           status
         ),
-        next_status: getNextOrderStatus(status),
+        ...(nextStatus !== null ? { next_status: nextStatus } : {}),
         placed_at: order.placed_at,
-        cancelled_at: order.cancelled_at,
+        ...(order.cancelled_at !== null ? { cancelled_at: order.cancelled_at } : {}),
         events: order.events.map((e) => ({
           status: e.status as OrderStatus,
           at: e.at,
@@ -327,7 +329,7 @@ export function registerOrderTools(server: McpServer): void {
       return {
         order_id: order.id,
         status: order.status,
-        cancelled_at: order.cancelled_at,
+        ...(order.cancelled_at !== null ? { cancelled_at: order.cancelled_at } : {}),
         events: order.events.map((e) => ({
           status: e.status as OrderStatus,
           at: e.at,

@@ -99,6 +99,22 @@ describe("integration: MCP server over Streamable HTTP (dev DB)", () => {
     await getPool().end();
   });
 
+  function findTypeArraysOrNull(node: unknown, path = ""): string[] {
+    if (!node || typeof node !== "object") return [];
+    if (Array.isArray(node)) {
+      return node.flatMap((item, idx) => findTypeArraysOrNull(item, `${path}[${idx}]`));
+    }
+    const obj = node as Record<string, unknown>;
+    const hits: string[] = [];
+    if ("type" in obj && (Array.isArray(obj.type) || obj.type === "null")) {
+      hits.push(`${path}.type=${JSON.stringify(obj.type)}`);
+    }
+    for (const [k, v] of Object.entries(obj)) {
+      hits.push(...findTypeArraysOrNull(v, path ? `${path}.${k}` : k));
+    }
+    return hits;
+  }
+
   it("1. tools/list returns all 12 tools with canonical schemas and annotations", async () => {
     const { token } = await createEvalUser({ diet: "veg", city: "Bengaluru" });
     const { client, transport } = await connectMcp(token);
@@ -109,6 +125,8 @@ describe("integration: MCP server over Streamable HTTP (dev DB)", () => {
         expect(t.inputSchema).toBeDefined();
         expect(t.outputSchema).toBeDefined();
         expect(t.annotations).toBeDefined();
+        expect(findTypeArraysOrNull(t.inputSchema, `${t.name}.inputSchema`)).toEqual([]);
+        expect(findTypeArraysOrNull(t.outputSchema, `${t.name}.outputSchema`)).toEqual([]);
         const props = (t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
         expect(props).not.toHaveProperty("restaurantId");
         expect(props).not.toHaveProperty("dishId");
