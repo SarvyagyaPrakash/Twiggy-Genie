@@ -273,3 +273,19 @@
 - **1 question a judge might ask:**
   1. _Why must `next build` pass with no `.env.local` and empty `DATABASE_URL` / `AUTH_SECRET`?_
      CI and clean build containers compile Next.js before runtime secrets exist or reach app code, so database and auth helpers must initialize lazily at request time instead of module import time.
+
+## Part 2 STEP 1 — Empty Authenticated `/mcp` Endpoint
+
+- **What we made:**
+  We installed `mcp-handler` (`2.6.0`), `@modelcontextprotocol/server` (`2.6.0`), and `@modelcontextprotocol/client` (`2.6.0`), added Bearer token verification in [auth.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/mcp/auth.ts), mounted the `/mcp` Next.js route in [route.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/app/mcp/route.ts) with zero tools, and updated [next.config.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/next.config.ts) so `POST /mcp/` works without a redirect.
+- **Why we need it:**
+  Any MCP client needs one live URL that enforces per-user Bearer authentication before any tool runs, ignores browser cookies, handles CORS preflights cleanly, and answers `initialize` and `tools/list` properly.
+- **How it works:**
+  `verifyMcpToken` hashes the `Authorization: Bearer <token>` header with HMAC (`hashWithAuthSecret`) and checks the `tokens` table for an active, unrevoked, unexpired `"bearer"` token, returning `AuthInfo` with `expiresAt` in Unix seconds. `withMcpAuth` rejects missing, cookie-only, or bad tokens with `401` and `WWW-Authenticate: Bearer`. Passing `capabilities: { tools: {} }` into `createMcpHandler` lets `tools/list` return `{ tools: [] }` even before any tools are added. `skipTrailingSlashRedirect` plus a rewrite from `/mcp/` to `/mcp` stops Next.js from answering `308` on `POST /mcp/`.
+- **How I can check it:**
+  Build and start the server (`npm run build && npx next start -p 3101`), then run `curl` against `/mcp` without a token (`401`), with an eval token for `initialize` and `tools/list` (`{ tools: [] }`), and against `/mcp/` (`200`, no redirect).
+- **2 questions a judge might ask:**
+  1. _Why must `OPTIONS /mcp` stay outside `withMcpAuth({ required: true })`?_
+     Browser CORS preflight requests never carry an `Authorization` header, so wrapping `OPTIONS` in `withMcpAuth` would return `401` and block browser clients like MCP Inspector before they ever send `POST /mcp`.
+  2. _Why does `next.config.ts` enable `skipTrailingSlashRedirect` and add a `/mcp/` -> `/mcp` rewrite?_
+     By default Next.js sends a `308` redirect on `/mcp/`, and some HTTP clients drop the `POST` body or switch to `GET` on redirect; rewriting internally handles both URLs in one request.
