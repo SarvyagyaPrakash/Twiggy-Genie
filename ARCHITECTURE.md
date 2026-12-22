@@ -54,4 +54,8 @@ Defined in `src/server/db/schema.ts` with foreign keys, `CHECK` constraints, and
 - **Stateless order lifecycle simulator:**
   Because serverless functions have no background timers, `syncOrderLifecycle` computes `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` deterministically from `placed_at` and `SIM_STEP_SECONDS` (default 30s) on read, inserting missing `order_events` idempotently. Cancelled orders (`PLACED`/`ACCEPTED` only) never advance.
 - **Dual auth + Cookie Origin check:**
-  One `requireUser()` helper accepts either `HttpOnly` `SameSite=Lax` session cookies or `Authorization: Bearer` tokens (with HMAC-hashed tokens in Postgres). Cookie-based writes enforce a strict `Origin` header check; Bearer-token API calls do not require `Origin`.
+  One `requireUser()` helper accepts either `HttpOnly` `SameSite=Lax` session cookies or `Authorization: Bearer` tokens (with HMAC-hashed tokens in Postgres). Cookie-based writes enforce a strict `Origin` header check; Bearer-token API calls do not require `Origin`. `POST /api/auth/login` always returns a generic `401 INVALID_CREDENTIALS` without revealing whether an email exists, while `POST /api/auth/signup` returns `409 EMAIL_TAKEN` for duplicate registrations.
+- **City rule (`NOT_IN_YOUR_CITY` vs. unserved cities):**
+  Users in any of the 6 served cities (`Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Pune`, `Chennai`) are strictly blocked from searching, adding, or ordering from restaurants in another city (`422 NOT_IN_YOUR_CITY`). Users whose profile city is outside those 6 cities are not blocked by `checkCity`, though search defaults to their profile city unless `?city=` is specified.
+- **No hidden fees (integer rupees):**
+  Order totals are strictly `sum(price * quantity)` in integer rupees with zero delivery or platform fees, keeping `max_total` and `default_budget` calculations exact and predictable.

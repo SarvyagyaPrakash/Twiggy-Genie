@@ -159,3 +159,19 @@
      Automated evaluators test at arbitrary hours of the day; blocking orders on wall-clock `open_hours` would cause false failures, so availability is enforced strictly by `is_open`.
   2. _How do you ensure production seeding does not accidentally read `.env.local`?_
      Each script checks `if (!process.env.DATABASE_URL && fs.existsSync(".env.local"))` before calling `process.loadEnvFile(".env.local")`, so a shell-supplied `DATABASE_URL` always wins.
+
+## Audit Fix Round — Resolving Audit Risks
+
+- **What we made:**
+  We documented the city-rule (`NOT_IN_YOUR_CITY` vs. unserved cities), integer-rupee no-fee, and auth error-privacy decisions in [ARCHITECTURE.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/ARCHITECTURE.md), added unit tests for unserved/empty cities in [safety.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/safety.test.ts), added integration test #13 in [api.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/integration/api.test.ts) proving that lowering `default_budget` after `preview_order` invalidates `confirmation_id` (`409 CART_CHANGED`), and added `docs/INTERVIEW_QUESTIONS.md` to [.gitignore](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/.gitignore).
+- **Why we need it:**
+  Closing every `DOUBT` item from the independent Part 1 audit ensures both the documentation and automated test suite cover edge cases (unserved cities and post-preview budget changes) with zero ambiguity.
+- **How it works:**
+  Because `default_budget` is hashed inside `cartHash` during `previewOrder`, updating `default_budget` via `PUT /api/profile` causes `placeOrder` to detect the hash mismatch inside the transaction and reject the order with `409 CART_CHANGED`.
+- **How I can check it:**
+  Run `npm run format:check && npm run lint && npm run typecheck && npm test && npm run build`.
+- **2 questions a judge might ask:**
+  1. _Why does lowering `default_budget` after preview invalidate an already-issued `confirmation_id`?_
+     Because `default_budget` is included in the SHA-256 `cart_hash`, so any restriction or budget change forces a fresh preview and confirmation.
+  2. _What happens when a user's city is outside the 6 served cities?_
+     `checkCity` allows restaurants rather than blocking with `NOT_IN_YOUR_CITY`, while `searchRestaurants` defaults to the user's profile city unless `?city=` is specified.

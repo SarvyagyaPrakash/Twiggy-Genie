@@ -113,6 +113,11 @@ describe("availability and city rules", () => {
 
     expect(checkCity("Bengaluru", "Bengaluru").ok).toBe(true);
   });
+
+  it("allows restaurants when user city is outside the 6 served cities or empty", () => {
+    expect(checkCity("Goa", "Bengaluru").ok).toBe(true);
+    expect(checkCity("", "Bengaluru").ok).toBe(true);
+  });
 });
 
 describe("money and budget rules", () => {

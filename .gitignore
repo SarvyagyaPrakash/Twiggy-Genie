@@ -32,6 +32,9 @@ yarn-error.log*
 # Local secret notes
 text.txt
 
+# Local-only interview prep questions (never push to GitHub)
+docs/INTERVIEW_QUESTIONS.md
+
 # Vercel
 .vercel
 

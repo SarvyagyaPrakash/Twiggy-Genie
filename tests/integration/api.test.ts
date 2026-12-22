@@ -10,6 +10,7 @@ import { DELETE as cartItemDelete, PATCH as cartItemPatch } from "@/app/api/cart
 import { POST as previewPost } from "@/app/api/orders/preview/route";
 import { GET as ordersGet, POST as ordersPost } from "@/app/api/orders/route";
 import { GET as orderDetailGet } from "@/app/api/orders/[id]/route";
+import { PUT as profilePut } from "@/app/api/profile/route";
 import { getDb, getPool } from "@/server/db/client";
 import { confirmations, tokens, users } from "@/server/db/schema";
 import { hashWithAuthSecret } from "@/server/services/crypto";
@@ -518,5 +519,43 @@ describe("integration: safety and ordering traps (dev DB)", () => {
     };
     expect(ackedJson.data.total).toBe(2058);
     expect(typeof ackedJson.data.confirmation_id).toBe("string");
+  });
+
+  it("13. lowering profile default_budget after preview invalidates confirmation_id", async () => {
+    const token = await createIsolatedEvalToken({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 500,
+    });
+
+    await cartItemsPost(
+      jsonReq("http://localhost/api/cart/items", "POST", { dish_id: "D0001", quantity: 1 }, token)
+    );
+
+    const preview = await previewPost(
+      jsonReq("http://localhost/api/orders/preview", "POST", {}, token)
+    );
+    expect(preview.status).toBe(200);
+    const confId = ((await preview.json()) as { data: { confirmation_id: string } }).data
+      .confirmation_id;
+
+    // Lower profile default_budget below cart total (₹343) after preview
+    const profileRes = await profilePut(
+      jsonReq("http://localhost/api/profile", "PUT", { default_budget: 200 }, token)
+    );
+    expect(profileRes.status).toBe(200);
+
+    const place = await ordersPost(
+      jsonReq("http://localhost/api/orders", "POST", { confirmation_id: confId }, token)
+    );
+    expect(place.status).toBe(409);
+    const placeJson = (await place.json()) as { error: { code: string } };
+    expect(placeJson.error.code).toBe("CART_CHANGED");
+
+    const ordersRes = await ordersGet(
+      jsonReq("http://localhost/api/orders", "GET", undefined, token)
+    );
+    expect(((await ordersRes.json()) as { data: unknown[] }).data).toHaveLength(0);
   });
 });
