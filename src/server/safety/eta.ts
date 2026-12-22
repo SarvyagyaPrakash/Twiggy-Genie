@@ -1,0 +1,43 @@
+const EARTH_RADIUS_KM = 6371;
+const SPEED_KM_PER_HOUR = 20;
+
+function toRadians(deg: number): number {
+  return (deg * Math.PI) / 180;
+}
+
+export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const dLat = toRadians(lat2 - lat1);
+  const dLng = toRadians(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLng / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS_KM * c;
+}
+
+export function calculateTravelMinutes(
+  restaurantLat: number,
+  restaurantLng: number,
+  userLat: number,
+  userLng: number
+): number {
+  const km = haversineKm(restaurantLat, restaurantLng, userLat, userLng);
+  return Math.ceil((km / SPEED_KM_PER_HOUR) * 60);
+}
+
+export function calculateEtaMinutes(input: {
+  restaurantLat: number;
+  restaurantLng: number;
+  userLat: number;
+  userLng: number;
+  prepMinutesList: readonly number[];
+}): number {
+  const maxPrep = input.prepMinutesList.length > 0 ? Math.max(...input.prepMinutesList) : 0;
+  const travel = calculateTravelMinutes(
+    input.restaurantLat,
+    input.restaurantLng,
+    input.userLat,
+    input.userLng
+  );
+  return maxPrep + travel;
+}

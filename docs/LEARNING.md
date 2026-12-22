@@ -59,7 +59,23 @@
 - **How I can check it:**
   Run `npm run db:seed` twice in a row and confirm both runs print `{"restaurants":120,"closedRestaurants":9,"dishes":3000}`.
 - **2 questions a judge might ask:**
-  1. *What happens if you run `npm run db:seed` twice?*
+  1. _What happens if you run `npm run db:seed` twice?_
      Nothing duplicates — `onConflictDoUpdate` updates existing rows by `id`, so the counts stay at 120 restaurants and 3,000 dishes.
-  2. *Why did you validate the JSON with Zod before inserting?*
+  2. _Why did you validate the JSON with Zod before inserting?_
      It caught a real mismatch early (`spice_level: 0` in `dishes.json`) so we could fix the `CHECK` constraint before seeding production.
+
+## STEP 4 — SafeTable Safety Engine & Unit Tests
+
+- **What we made:**
+  We built pure, database-free safety modules in `src/server/safety/` ([allergens.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/allergens.ts), [diet.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/diet.ts), [stricter.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/stricter.ts), [availability.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/availability.ts), [money.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/money.ts), [table.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/table.ts), [eta.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/safety/eta.ts)), shared contracts in [safety.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/safety.ts) and [errors.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/contracts/errors.ts), and 28 unit tests in [safety.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/safety.test.ts).
+- **Why we need it:**
+  Every route handler, MCP tool, and AI agent must rely on one deterministic set of safety rules written in code — never on an LLM guessing whether a dish is Jain-friendly, nut-free, or within budget.
+- **How it works:**
+  Each rule is a pure function returning `{ ok, code, message }`. Allergens normalize synonyms like `nuts` → `peanut` + `tree_nut`, `lactose`/`milk` → `dairy`, `wheat` → `gluten`, `soya` → `soy`, `prawn`/`seafood` → `shellfish`, and `groundnut` → `peanut`, while throwing a `400` `AppError` on unrecognized allergens. `mergeDiet` and `mergeAllergens` enforce "stricter wins" so per-request filters can tighten but never relax profile restrictions. `checkMoneyRules` enforces hard `max_total`, soft `default_budget`, and the `> 2000` high-value acknowledgement threshold. `checkDishForTable` checks shared dishes (`eaterId = null`) against the owner and every table member.
+- **How I can check it:**
+  Run `npm run test:unit` (all 28 tests in `tests/unit/safety.test.ts` pass).
+- **2 questions a judge might ask:**
+  1. _What happens if someone passes an unknown allergen like `"cilantro"`?_
+     `normalizeAllergen` throws an `AppError` with HTTP status `400` and code `UNKNOWN_ALLERGEN` — it is never silently dropped.
+  2. _How do you handle `₹2000` vs `₹2001` in the high-value check?_
+     The rule is strictly above `2000` (`total > 2000`), so `₹2000` passes without acknowledgement while `₹2001` returns `NEEDS_ACK_HIGH_VALUE` unless `acknowledge_high_value = true`.
