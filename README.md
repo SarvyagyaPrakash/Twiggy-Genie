@@ -101,5 +101,6 @@ Seeded via `npm run db:seed:demo` (all share password `DemoUser#2026`):
 ## Documentation
 
 - Architecture & safety decisions: [ARCHITECTURE.md](ARCHITECTURE.md)
+- Part 1 verification log: [docs/PART1_VERIFICATION.md](docs/PART1_VERIFICATION.md)
 - Learning log: [docs/LEARNING.md](docs/LEARNING.md)
 - AI usage log: [docs/AI_USAGE.md](docs/AI_USAGE.md)

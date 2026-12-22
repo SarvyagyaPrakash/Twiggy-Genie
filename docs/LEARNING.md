@@ -245,3 +245,17 @@
 - **1 question a judge might ask:**
   1. _Why must `scripts/db-counts.ts` check `to_regclass('drizzle.__drizzle_migrations')` before counting migrations?_
      So if someone runs `npm run db:counts` against a brand-new empty database before migrations run, it reports `0` instead of crashing on a missing schema/table.
+
+## Fix Round STEP 8 — Verification Log
+
+- **What we changed:**
+  We created [PART1_VERIFICATION.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/docs/PART1_VERIFICATION.md) and linked it from [README.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/README.md).
+- **Why:**
+  Judges and future reviewers need a single honest record of which checks were run with observed evidence (Vercel env names, `sin1` region, dev DB counts) and which manual checks are still pending user execution.
+- **How it works:**
+  Each row records the check name, date, result (`PASS` or `PENDING`), and short non-secret evidence.
+- **How I can check it:**
+  Open [PART1_VERIFICATION.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/docs/PART1_VERIFICATION.md) and confirm the link in [README.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/README.md).
+- **1 question a judge might ask:**
+  1. _Why does cold start matter on Vercel with Neon Postgres, and how does `sin1` help?_
+     After idle time, both the serverless function and Neon compute wake up on the first request (typically 1–3s), and co-locating Vercel in `sin1` next to Neon Singapore keeps warm and cold network round-trips low.
