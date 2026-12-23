@@ -2,7 +2,7 @@ import { OAuthError, OAuthErrorCode, type AuthInfo } from "@modelcontextprotocol
 import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { getDb } from "@/server/db/client";
 import { tokens, users } from "@/server/db/schema";
-import { hashWithAuthSecret } from "@/server/services/crypto";
+import { hashWithAuthSecret, verifyInternalToken } from "@/server/services/crypto";
 
 const LAST_USED_THROTTLE_MS = 60_000;
 
@@ -13,6 +13,24 @@ export async function verifyMcpToken(
   const token = bearerToken?.trim();
   if (!token) {
     throw new OAuthError(OAuthErrorCode.InvalidToken, "Valid Bearer token required.");
+  }
+
+  if (token.startsWith("gi_")) {
+    const internal = verifyInternalToken(token);
+    if (!internal) {
+      throw new OAuthError(OAuthErrorCode.InvalidToken, "Valid Bearer token required.");
+    }
+    return {
+      token,
+      clientId: internal.userId,
+      scopes: [],
+      expiresAt: internal.exp,
+      extra: {
+        userId: internal.userId,
+        tokenId: "internal",
+        client: "genie",
+      },
+    };
   }
 
   const tokenHash = hashWithAuthSecret(token);

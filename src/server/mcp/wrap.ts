@@ -7,6 +7,7 @@ import { toolErr, toolOk, type McpErrorResult, type McpSuccessResult } from "@/s
 export interface McpCallLogEntry {
   userId: string;
   tool: string;
+  client: string;
   ok: boolean;
   errorCode: string | null;
   durationMs: number;
@@ -29,11 +30,17 @@ export function extractMcpUserId(ctx: Pick<ServerContext, "http">): string {
   throw new AppError(401, "UNAUTHORIZED", "Missing authenticated user on MCP request.");
 }
 
+export function extractMcpClient(ctx: Pick<ServerContext, "http">): string {
+  const client = ctx.http?.authInfo?.extra?.client;
+  return typeof client === "string" && client.length > 0 ? client : "external";
+}
+
 export async function insertMcpCallLog(entry: McpCallLogEntry): Promise<void> {
   const db = getDb();
   await db.insert(mcpCallLog).values({
     userId: entry.userId,
     tool: entry.tool,
+    client: entry.client,
     ok: entry.ok,
     errorCode: entry.errorCode,
     durationMs: entry.durationMs,
@@ -54,11 +61,13 @@ export function wrapMcpTool<TInput, TResult extends Record<string, unknown>>(
   ): Promise<McpSuccessResult<TResult> | McpErrorResult> => {
     const start = performance.now();
     let userId = "anonymous";
+    let client = "external";
     let ok = false;
     let errorCode: string | null = null;
 
     try {
       userId = extractMcpUserId(ctx);
+      client = extractMcpClient(ctx);
       const data = await handler(args, userId);
       ok = true;
       return toolOk(data);
@@ -72,6 +81,7 @@ export function wrapMcpTool<TInput, TResult extends Record<string, unknown>>(
         JSON.stringify({
           event: "mcp_tool_call",
           tool,
+          client,
           user_id: userId,
           ok,
           error_code: errorCode,
@@ -80,7 +90,9 @@ export function wrapMcpTool<TInput, TResult extends Record<string, unknown>>(
       );
       if (userId !== "anonymous") {
         // Fire and forget: call logging must never fail the tool response.
-        void Promise.resolve(writeLog({ userId, tool, ok, errorCode, durationMs })).catch(() => {});
+        void Promise.resolve(writeLog({ userId, tool, client, ok, errorCode, durationMs })).catch(
+          () => {}
+        );
       }
     }
   };
