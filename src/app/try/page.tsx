@@ -35,7 +35,7 @@ export default function TryGuestPage() {
         setError(data.error?.message ?? "Could not start guest session.");
         return;
       }
-      router.push("/");
+      router.push("/genie");
       router.refresh();
     } catch {
       setError("Network error starting guest session.");
@@ -51,11 +51,11 @@ export default function TryGuestPage() {
         <p className="mt-2 text-sm text-stone-600">
           Pick your city, diet, and allergens to start ordering in 20 seconds without signing up.
           Guest sessions have a lower daily message cap.{" "}
-          <Link href="/signup" className="font-medium text-emerald-700 underline">
+          <Link href="/signup" className="font-medium text-teal-700 underline">
             Sign up
           </Link>{" "}
           or{" "}
-          <Link href="/login" className="font-medium text-emerald-700 underline">
+          <Link href="/login" className="font-medium text-teal-700 underline">
             log in
           </Link>{" "}
           to keep your history.
@@ -146,7 +146,7 @@ export default function TryGuestPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+            className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
           >
             {submitting ? "Starting session..." : "Start guest session"}
           </button>

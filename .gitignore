@@ -43,3 +43,7 @@ docs/INTERVIEW_QUESTIONS.md
 
 # Testing
 /coverage
+
+# Playwright
+/test-results/
+/playwright-report/
