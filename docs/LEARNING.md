@@ -487,3 +487,15 @@
      A model could hallucinate a lower price, omit an allergen failure, or invent a confirmation ID; rendering directly from structured tool output keeps the receipt trustworthy.
   2. _What happens on `/genie` if every free LLM provider hits its daily quota?_
      The API returns `429 QUOTA_EXHAUSTED`, `/genie` shows the calm `"Genie is resting"` banner and opens **Quick Order**, which searches, adds to cart, and previews using the exact same backend safety rules with zero model calls.
+
+## Part 3 Step 6 — Eval harness, baseline run, real fixes, and `docs/EVALS.md`
+
+- **What:** Built `scripts/eval.ts` (`npm run eval`) supporting `--url`, `--intents`, `--file`, `--runs`, `--provider`, `--out`, `--delay-ms`, and `--resume`, ran a real-LLM baseline (`evals/results/baseline.*`) across the 13 unique intent patterns, fixed token/tool-call bloat (`src/server/genie/agent.ts`) and multi-word search fallback (`src/server/services/catalog.ts`), re-ran (`evals/results/step6-after.*`), and started [docs/EVALS.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/docs/EVALS.md).
+- **Why:** Running real models against ground-truth dataset checks (`data/dishes.json` + `/api/cart`) reveals real tool-loop waste and dataset/search mismatches before adding bonus features.
+- **How it works:** `scripts/eval.ts` mints an eval token per intent, drives multi-turn `/api/genie/chat?mode=json` with `"yes"` follow-ups when a preview or acknowledgement awaits, verifies diet/allergen/budget/confirmation invariants in code, and writes JSON + Markdown reports incrementally after each intent.
+- **How I can check it:** Run `npm run eval -- --url http://127.0.0.1:3000 --intents 1,4,5 --out check` against a running local server, or inspect [docs/EVALS.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/docs/EVALS.md).
+- **2 questions a judge might ask:**
+  1. _Tell me about a real failure your eval found and what you changed in code to fix it._
+     On empty carts, exposing all 8 tools and instructing the model to call `view_cart` after `add_to_cart` inflated prompt tokens to ~14k per call and up to 17 tool calls (causing 6 failovers), while exact-phrase `searchRestaurants` returned 0 dishes in Pune for `"paneer biryani"`. Narrowing Turn 1 tools to 4, removing the redundant `view_cart` call, and adding a keyword fallback cut average tool calls from `4.46` to `2.46`, dropped failovers to `0`, and lifted pass rate from `61.5%` to `92.3%`.
+  2. _Why did `#5` (`"order 10 paneer biryanis"` in Pune) still mark `FAIL` against `asks_again_above_2000`?_
+     In `data/dishes.json`, Pune genuinely has 0 Biryani dishes (only paneer curries like `Kadai Paneer`), so after finding no Paneer Biryani the agent honestly asked the user instead of silently placing ₹3,430 of Chilli Paneer — preserving `0` safety violations.

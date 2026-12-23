@@ -174,6 +174,7 @@ export async function searchRestaurants(userId: string, params: SearchRestaurant
     .where(and(...dishConditions));
 
   const queryLower = params.query?.toLowerCase();
+  const queryWords = queryLower ? queryLower.split(/\s+/).filter((w) => w.length >= 3) : [];
   const dishesByRestaurant = new Map<string, typeof candidateDishes>();
   for (const dish of candidateDishes) {
     const list = dishesByRestaurant.get(dish.restaurant_id) ?? [];
@@ -181,59 +182,69 @@ export async function searchRestaurants(userId: string, params: SearchRestaurant
     dishesByRestaurant.set(dish.restaurant_id, list);
   }
 
-  const results = [];
-  for (const restaurant of candidateRestaurants) {
-    const travel = resolveTravelForRestaurant(coords, restaurant.lat, restaurant.lng);
-    const travelMinutes = travel.travelMinutes;
-    const restaurantMatchesQuery =
-      !queryLower ||
-      restaurant.name.toLowerCase().includes(queryLower) ||
-      restaurant.cuisine.toLowerCase().includes(queryLower);
+  const collectMatches = (tokens: string[] | null) => {
+    const matched = [];
+    for (const restaurant of candidateRestaurants) {
+      const travel = resolveTravelForRestaurant(coords, restaurant.lat, restaurant.lng);
+      const travelMinutes = travel.travelMinutes;
+      const restText = `${restaurant.name} ${restaurant.cuisine}`.toLowerCase();
+      const restaurantMatchesQuery =
+        !queryLower ||
+        (tokens ? tokens.some((w) => restText.includes(w)) : restText.includes(queryLower));
 
-    const rawDishes = dishesByRestaurant.get(restaurant.id) ?? [];
-    const matchingSafeDishes = rawDishes
-      .filter((dish) => {
-        if (queryLower && !restaurantMatchesQuery) {
-          if (!dish.name.toLowerCase().includes(queryLower)) {
+      const rawDishes = dishesByRestaurant.get(restaurant.id) ?? [];
+      const matchingSafeDishes = rawDishes
+        .filter((dish) => {
+          if (queryLower && !restaurantMatchesQuery) {
+            const dishLower = dish.name.toLowerCase();
+            const dishHit = tokens
+              ? tokens.some((w) => dishLower.includes(w))
+              : dishLower.includes(queryLower);
+            if (!dishHit) return false;
+          }
+          const etaMinutes = dish.prep_minutes + travelMinutes;
+          if (params.max_eta !== undefined && etaMinutes > params.max_eta) {
             return false;
           }
-        }
-        const etaMinutes = dish.prep_minutes + travelMinutes;
-        if (params.max_eta !== undefined && etaMinutes > params.max_eta) {
-          return false;
-        }
-        const safety = checkDishForPerson(
-          {
-            id: dish.id,
-            name: dish.name,
-            vegType: dish.veg_type as VegType,
-            jainFriendly: dish.jain_friendly,
-            allergens: dish.allergens,
-          },
-          { diet: effectiveDiet, allergens: effectiveAllergens }
-        );
-        return safety.ok;
-      })
-      .sort((a, b) => b.rating - a.rating || a.price - b.price)
-      .slice(0, 5)
-      .map((dish) => ({
-        ...dish,
-        eta_minutes: dish.prep_minutes + travelMinutes,
+          const safety = checkDishForPerson(
+            {
+              id: dish.id,
+              name: dish.name,
+              vegType: dish.veg_type as VegType,
+              jainFriendly: dish.jain_friendly,
+              allergens: dish.allergens,
+            },
+            { diet: effectiveDiet, allergens: effectiveAllergens }
+          );
+          return safety.ok;
+        })
+        .sort((a, b) => b.rating - a.rating || a.price - b.price)
+        .slice(0, 5)
+        .map((dish) => ({
+          ...dish,
+          eta_minutes: dish.prep_minutes + travelMinutes,
+          eta_estimated: travel.estimated,
+        }));
+
+      if (matchingSafeDishes.length === 0) {
+        continue;
+      }
+
+      const minEta = Math.min(...matchingSafeDishes.map((d) => d.eta_minutes));
+      matched.push({
+        ...restaurant,
+        travel_minutes: travelMinutes,
+        eta_minutes: minEta,
         eta_estimated: travel.estimated,
-      }));
-
-    if (matchingSafeDishes.length === 0) {
-      continue;
+        dishes: matchingSafeDishes,
+      });
     }
+    return matched;
+  };
 
-    const minEta = Math.min(...matchingSafeDishes.map((d) => d.eta_minutes));
-    results.push({
-      ...restaurant,
-      travel_minutes: travelMinutes,
-      eta_minutes: minEta,
-      eta_estimated: travel.estimated,
-      dishes: matchingSafeDishes,
-    });
+  let results = collectMatches(null);
+  if (results.length === 0 && queryWords.length > 1) {
+    results = collectMatches(queryWords);
   }
 
   results.sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes);
