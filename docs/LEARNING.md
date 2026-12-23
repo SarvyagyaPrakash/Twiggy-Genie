@@ -439,3 +439,15 @@
      Provider adapters differ in how they handle JSON Schema complexity (for example, nested objects and optional fields), so probing with the real MCP tool schemas catches compatibility and token-size issues early.
   2. _How do we prevent `GENIE_MOCK_LLM` from accidentally running on the live production site?_
      `isMockLlmEnabled()` explicitly checks `process.env.VERCEL_ENV === "production"` and throws an error before any model call can run.
+
+## Part 3 Step 2 — Database migration, internal `gi_` token, and `/try` guest flow
+
+- **What:** Added the Part 3 Drizzle tables (`conversations`, `messages`, `conversation_state`, `llm_runs`, `llm_daily_usage`, `tables`, `users.is_demo`, `mcp_call_log.client`, and `table_members` extensions) in migration `0003_sour_mattie_franklin.sql`, added `signInternalToken()` / `verifyInternalToken()` (`gi_` prefix), updated `/mcp` auth to accept `gi_` tokens as client `"genie"`, and built `/try` + `POST /api/try` for guest sessions with tests.
+- **Why:** Genie needs persistence for chat state, LLM usage/budget tracking, and group tables, a short-lived internal token to call `/mcp` safely without exposing user credentials, and a 20-second guest entry flow for evaluators.
+- **How it works:** `signInternalToken(userId, 300)` signs `{ sub, exp, typ: "genie_mcp" }` with `AUTH_SECRET` and a `gi_` prefix. `verifyMcpToken` accepts `gi_` tokens only on `/mcp`, while `authenticateRequest` on `/api/*` rejects them (`401`). `POST /api/try` enforces `Origin` checks, normalizes the city, creates an `is_demo` user, and sets `twiggy_session`.
+- **How I can check it:** Run `npm run db:counts` (20 tables, 4 migrations) and `npx vitest run tests/unit/internal-token.test.ts tests/integration/genie-access.test.ts`. Note: before deploying Step 2 to production, run `DATABASE_URL="$PROD_URL" npm run db:migrate` against your production database.
+- **2 questions a judge might ask:**
+  1. _Why does `signInternalToken` use a `gi_` prefix and work only on `/mcp` instead of `/api/*`?_
+     Scoping the short-lived HMAC token to `/mcp` guarantees that even if an internal token were ever leaked or inspected, it cannot call REST endpoints like `/api/tokens` or `/api/profile`.
+  2. _Why does `POST /api/try` still require `assertOriginForCookieWrite` even though guests have no password?_
+     Because `POST /api/try` sets an `HttpOnly` session cookie in the browser, so an `Origin` check blocks cross-site request forgery (login CSRF) from overwriting a user's active session.
