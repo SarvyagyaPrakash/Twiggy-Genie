@@ -463,3 +463,15 @@
      Hiding the tool removes the capability at the schema level so the model physically cannot invoke `place_order` prematurely, and the execution wrapper double-checks `confirmedConfirmationId` as defense in depth.
   2. _How does the agent handle a message like "yes but make it two" when a preview is pending?_
      `isPlainAffirmative()` returns `false` because the utterance contains extra words beyond an affirmation, so it is treated as an edit request rather than confirming the old preview.
+
+## Part 3 Step 4 — Genie chat API, confirm endpoint, caps, and security headers
+
+- **What:** Built `POST /api/genie/chat` (streaming SSE and `?mode=json`), `POST /api/genie/confirm`, `GET /api/genie/conversations`, `GET`/`PATCH`/`DELETE /api/genie/conversations/[id]`, DB-backed per-user message caps and global daily token budget (`enforceGenieCaps`), site-wide security headers in [next.config.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/next.config.ts), fixed `pending_confirmation_id` / `confirmed_confirmation_id` column types to `text` (`0004_round_unicorn.sql`), and added [tests/integration/genie-api.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/integration/genie-api.test.ts).
+- **Why:** The Genie UI and eval runner need authenticated endpoints that enforce abuse caps in Postgres (surviving serverless cold starts), block cross-user conversation access (IDOR), and protect browsers with security headers.
+- **How it works:** Both streaming SSE and `?mode=json` share `POST /api/genie/chat`, calling `enforceGenieCaps()` (25/day for guests, 100/day for registered users, 500k global tokens/day) and `runGenieTurn()`. Cookie-based writes verify `Origin`, and `GET`/`PATCH`/`DELETE` filter by `userId` (returning `404` for other users). `POST /api/genie/confirm` verifies `pendingConfirmationId` before placing the order.
+- **How I can check it:** Run `npx vitest run tests/integration/genie-api.test.ts` (`2/2` pass). _(Remember to run `DATABASE_URL="$PROD_URL" npm run db:migrate` before deploying Part 3 live.)_
+- **2 questions a judge might ask:**
+  1. _Why are daily message caps and the global token kill switch stored in Postgres instead of an in-memory Map?_
+     Serverless functions spin up and recycle independently, so in-memory counters reset on cold starts or split across instances; Postgres keeps one accurate count across all requests.
+  2. _Why do `POST /api/genie/chat?mode=json` and streaming SSE run through the same route handler?_
+     Using one shared code path guarantees that evals running `?mode=json` test the exact same caps, conversation persistence, and code guardrails that live browser users hit.
