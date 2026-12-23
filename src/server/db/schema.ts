@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -18,6 +19,7 @@ export const users = pgTable("users", {
   email: text("email").unique(),
   passwordHash: text("password_hash"),
   isEval: boolean("is_eval").notNull().default(false),
+  isDemo: boolean("is_demo").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -142,10 +144,33 @@ export const carts = pgTable("carts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const tables = pgTable(
+  "tables",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    hostUserId: uuid("host_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    cartId: uuid("cart_id")
+      .notNull()
+      .references(() => carts.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id").references(() => restaurants.id, { onDelete: "set null" }),
+    joinTokenHash: text("join_token_hash").notNull().unique(),
+    status: text("status").notNull().default("open"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("tables_host_user_id_idx").on(table.hostUserId),
+    check("tables_status_check", sql`${table.status} IN ('open', 'closed', 'ordered')`),
+  ]
+);
+
 export const tableMembers = pgTable(
   "table_members",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    tableId: uuid("table_id").references(() => tables.id, { onDelete: "cascade" }),
     cartId: uuid("cart_id")
       .notNull()
       .references(() => carts.id, { onDelete: "cascade" }),
@@ -156,14 +181,19 @@ export const tableMembers = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     joinTokenHash: text("join_token_hash").notNull(),
+    kind: text("kind").notNull().default("guest"),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("table_members_cart_id_idx").on(table.cartId),
+    index("table_members_table_id_idx").on(table.tableId),
     check(
       "table_members_diet_check",
       sql`${table.diet} IN ('veg', 'jain', 'eggetarian', 'nonveg')`
     ),
+    check("table_members_kind_check", sql`${table.kind} IN ('host', 'guest')`),
   ]
 );
 
@@ -295,10 +325,94 @@ export const mcpCallLog = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     tool: text("tool").notNull(),
+    client: text("client").notNull().default("external"),
     ok: boolean("ok").notNull(),
     errorCode: text("error_code"),
     durationMs: integer("duration_ms").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("mcp_call_log_user_created_idx").on(table.userId, table.createdAt)]
+);
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default("New order"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("conversations_user_updated_idx").on(table.userId, table.updatedAt)]
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    role: text("role").notNull(),
+    parts: jsonb("parts").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("messages_conversation_created_idx").on(table.conversationId, table.createdAt),
+    check("messages_role_check", sql`${table.role} IN ('user', 'assistant', 'system')`),
+  ]
+);
+
+export const conversationState = pgTable("conversation_state", {
+  conversationId: uuid("conversation_id")
+    .primaryKey()
+    .references(() => conversations.id, { onDelete: "cascade" }),
+  pendingConfirmationId: uuid("pending_confirmation_id"),
+  pendingCartHash: text("pending_cart_hash"),
+  pendingExpiresAt: timestamp("pending_expires_at", { withTimezone: true }),
+  confirmedConfirmationId: uuid("confirmed_confirmation_id"),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  awaitingAck: jsonb("awaiting_ack"),
+  lastDishIds: jsonb("last_dish_ids")
+    .notNull()
+    .default(sql`'[]'::jsonb`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const llmRuns = pgTable(
+  "llm_runs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    conversationId: uuid("conversation_id").references(() => conversations.id, {
+      onDelete: "set null",
+    }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    promptTokens: integer("prompt_tokens").notNull().default(0),
+    completionTokens: integer("completion_tokens").notNull().default(0),
+    steps: integer("steps").notNull().default(0),
+    toolCalls: integer("tool_calls").notNull().default(0),
+    durationMs: integer("duration_ms").notNull().default(0),
+    ok: boolean("ok").notNull(),
+    errorCode: text("error_code"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("llm_runs_user_created_idx").on(table.userId, table.createdAt)]
+);
+
+export const llmDailyUsage = pgTable(
+  "llm_daily_usage",
+  {
+    day: text("day").notNull(),
+    provider: text("provider").notNull(),
+    model: text("model").notNull(),
+    tokens: integer("tokens").notNull().default(0),
+    requests: integer("requests").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.provider, table.model] })]
 );
