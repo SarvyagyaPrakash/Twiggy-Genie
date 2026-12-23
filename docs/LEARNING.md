@@ -451,3 +451,15 @@
      Scoping the short-lived HMAC token to `/mcp` guarantees that even if an internal token were ever leaked or inspected, it cannot call REST endpoints like `/api/tokens` or `/api/profile`.
   2. _Why does `POST /api/try` still require `assertOriginForCookieWrite` even though guests have no password?_
      Because `POST /api/try` sets an `HttpOnly` session cookie in the browser, so an `Origin` check blocks cross-site request forgery (login CSRF) from overwriting a user's active session.
+
+## Part 3 Step 3 — Genie agent core, fast paths, and code guardrails
+
+- **What:** Built `runGenieTurn()` ([src/server/genie/agent.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/genie/agent.ts)), deterministic fast paths (`isPlainAffirmative`, `isPlainNegation`, vague-message check in [src/server/genie/fast-paths.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/genie/fast-paths.ts)), code guardrails (confirmation gate, acknowledgement gate, argument validator, tool-output injection firewall, compact tool results in [src/server/genie/guards.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/genie/guards.ts)), conversation state helpers ([src/server/genie/state.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/server/genie/state.ts)), and a malicious-model unit suite ([tests/unit/genie-guards.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/genie-guards.test.ts)).
+- **Why:** Prompt instructions alone cannot stop a model from skipping confirmation, leaking injected restaurant commands, or burning free-tier tokens on simple "yes" or vague messages.
+- **How it works:** Before calling an LLM, deterministic fast paths handle plain yes/no confirmations and vague openings at zero token cost. When an LLM runs, it only sees the tools allowed by the current state (`place_order` is hidden until confirmed, `get_profile` is omitted because the profile is in the ~600-char system prompt), every tool call passes `validateAndSanitizeToolArgs`, and every tool output passes `sanitizeToolOutput` + `compactToolResultForModel`.
+- **How I can check it:** Run `npx vitest run tests/unit/genie-guards.test.ts` (`8/8` pass, including the malicious-model suite).
+- **2 questions a judge might ask:**
+  1. _Why do we hide `place_order` from the model's tool list until the user confirms, instead of just telling the model in the prompt not to call it?_
+     Hiding the tool removes the capability at the schema level so the model physically cannot invoke `place_order` prematurely, and the execution wrapper double-checks `confirmedConfirmationId` as defense in depth.
+  2. _How does the agent handle a message like "yes but make it two" when a preview is pending?_
+     `isPlainAffirmative()` returns `false` because the utterance contains extra words beyond an affirmation, so it is treated as an edit request rather than confirming the old preview.
