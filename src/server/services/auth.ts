@@ -336,3 +336,60 @@ export async function createEvalToken(input: {
 
   return { token: rawToken };
 }
+
+export async function createGuestSession(input: {
+  diet: Diet;
+  allergens?: string[];
+  city: string;
+  name?: string;
+}) {
+  const normalizedCity = requireServedCity(input.city);
+  const normalizedAllergens = normalizeAllergens(input.allergens ?? []);
+  const rawToken = generateRandomToken();
+  const tokenHash = hashWithAuthSecret(rawToken);
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const db = getDb();
+
+  const created = await db.transaction(async (tx) => {
+    const [user] = await tx
+      .insert(users)
+      .values({
+        email: null,
+        passwordHash: null,
+        isEval: false,
+        isDemo: true,
+      })
+      .returning({ id: users.id, isDemo: users.isDemo });
+
+    const [profile] = await tx
+      .insert(profiles)
+      .values({
+        userId: user.id,
+        name: input.name?.trim() || "Guest",
+        city: normalizedCity,
+        addressLine: `${normalizedCity} Guest Address`,
+        lat: null,
+        lng: null,
+        diet: input.diet,
+        allergens: normalizedAllergens,
+        defaultBudget: null,
+      })
+      .returning();
+
+    await tx.insert(tokens).values({
+      userId: user.id,
+      tokenHash,
+      kind: "session",
+      expiresAt,
+    });
+
+    return { user, profile };
+  });
+
+  return {
+    user: created.user,
+    profile: created.profile,
+    sessionToken: rawToken,
+    expiresAt,
+  };
+}
