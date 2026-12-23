@@ -475,3 +475,15 @@
      Serverless functions spin up and recycle independently, so in-memory counters reset on cold starts or split across instances; Postgres keeps one accurate count across all requests.
   2. _Why do `POST /api/genie/chat?mode=json` and streaming SSE run through the same route handler?_
      Using one shared code path guarantees that evals running `?mode=json` test the exact same caps, conversation persistence, and code guardrails that live browser users hit.
+
+## Part 3 Step 5 — Genie chat UI, Quick Order fallback, and Playwright smoke test
+
+- **What:** Built the `/genie` workspace ([src/app/genie/page.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/app/genie/page.tsx) with [ToolTraceList.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/genie/ToolTraceList.tsx), [PreviewCard.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/genie/PreviewCard.tsx), [CartPanel.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/genie/CartPanel.tsx), and [QuickOrderPanel.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/genie/QuickOrderPanel.tsx)), updated [AppHeader.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/AppHeader.tsx) with a checkmark SVG logo and Genie navigation, refreshed the landing page ([src/app/page.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/app/page.tsx)) and `/try` redirect, and added a Playwright smoke test ([tests/e2e/genie.spec.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/e2e/genie.spec.ts)) capturing `docs/screenshots/`.
+- **Why:** Users and judges need a clean, accessible UI that displays live tool-call traces, renders previews from verified tool payloads rather than model text, handles mobile screens at 375 px, and falls back to Quick Order if free-tier quota runs out.
+- **How it works:** `/genie` reads the signed-in profile and cart from REST endpoints, streams `trace`, `text`, and `done` SSE events from `POST /api/genie/chat` inside an `aria-live` container, renders `PreviewCard` strictly from tool data with a **Confirm order** button wired to `POST /api/genie/confirm`, and switches to Quick Order on `429 QUOTA_EXHAUSTED`.
+- **How I can check it:** Run `npm run e2e` (starts `GENIE_MOCK_LLM=1 next start`, completes the guest -> `/genie` -> preview -> confirm flow, checks 375 px layout, and passes in `15.2s`).
+- **2 questions a judge might ask:**
+  1. _Why does the Preview card render from `previewData` returned by the tool instead of letting the model write the summary?_
+     A model could hallucinate a lower price, omit an allergen failure, or invent a confirmation ID; rendering directly from structured tool output keeps the receipt trustworthy.
+  2. _What happens on `/genie` if every free LLM provider hits its daily quota?_
+     The API returns `429 QUOTA_EXHAUSTED`, `/genie` shows the calm `"Genie is resting"` banner and opens **Quick Order**, which searches, adds to cart, and previews using the exact same backend safety rules with zero model calls.
