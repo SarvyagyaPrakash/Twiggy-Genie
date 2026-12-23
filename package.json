@@ -22,8 +22,13 @@
     "mcp:e2e": "tsx scripts/mcp-e2e.ts"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.148",
+    "@ai-sdk/groq": "^4.0.101",
+    "@ai-sdk/mcp": "^2.0.121",
     "@modelcontextprotocol/server": "^2.6.0",
     "@neondatabase/serverless": "1.2.2",
+    "@openrouter/ai-sdk-provider": "^3.1.0",
+    "ai": "^7.1.18",
     "bcryptjs": "3.0.3",
     "drizzle-orm": "0.45.4",
     "mcp-handler": "^2.6.0",

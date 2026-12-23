@@ -427,3 +427,15 @@
 - **1 question a judge might ask:**
   1. _Why did `POST /api/eval/token` and `POST /api/auth/login` return 500 on production until `db:migrate` was run, even though `/api/health` returned 200?_
      `/api/health` only runs `SELECT 1`, whereas auth and token routes write to the migrated tables (`users`, `profiles`, `tokens`, `login_attempts`) and fail until the latest schema migrations are applied.
+
+## Part 3 Step 1 — Model probe, provider failover chain, and mock LLM
+
+- **What:** Installed `ai`, `@ai-sdk/mcp`, `@ai-sdk/groq`, `@ai-sdk/google`, and `@openrouter/ai-sdk-provider`, wrote `scripts/llm-probe.ts` to test real models against our 12 MCP tool schemas, built the failover chain with circuit breakers (`src/server/llm/chain.ts`, `circuit.ts`) plus a production-guarded mock (`src/server/llm/mock.ts`), and added unit tests (`tests/unit/llm-chain.test.ts`).
+- **Why:** Free-tier model availability and rate limits change without warning, so we need real probe evidence for model selection, automatic failover on 429/5xx/timeouts, and a deterministic mock for CI without API keys.
+- **How it works:** `resolveProviderChain()` orders probed models (`gemini-flash-lite-latest`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`, `gemini-2.5-flash`, `recursive/flint-v1.1:free`). `runWithProviderFailover()` skips open-circuit models, opens a cooldown breaker on retryable errors, and falls through to the next model. `GENIE_MOCK_LLM=1` throws if `VERCEL_ENV === "production"`.
+- **How I can check it:** Run `npx tsx scripts/llm-probe.ts` and `npm run test:unit`.
+- **2 questions a judge might ask:**
+  1. _Why did `scripts/llm-probe.ts` load tool schemas from our real `/mcp` endpoint instead of mock schemas?_
+     Provider adapters differ in how they handle JSON Schema complexity (for example, nested objects and optional fields), so probing with the real MCP tool schemas catches compatibility and token-size issues early.
+  2. _How do we prevent `GENIE_MOCK_LLM` from accidentally running on the live production site?_
+     `isMockLlmEnabled()` explicitly checks `process.env.VERCEL_ENV === "production"` and throws an error before any model call can run.
