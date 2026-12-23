@@ -369,10 +369,10 @@ export const conversationState = pgTable("conversation_state", {
   conversationId: uuid("conversation_id")
     .primaryKey()
     .references(() => conversations.id, { onDelete: "cascade" }),
-  pendingConfirmationId: uuid("pending_confirmation_id"),
+  pendingConfirmationId: text("pending_confirmation_id"),
   pendingCartHash: text("pending_cart_hash"),
   pendingExpiresAt: timestamp("pending_expires_at", { withTimezone: true }),
-  confirmedConfirmationId: uuid("confirmed_confirmation_id"),
+  confirmedConfirmationId: text("confirmed_confirmation_id"),
   confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   awaitingAck: jsonb("awaiting_ack"),
   lastDishIds: jsonb("last_dish_ids")

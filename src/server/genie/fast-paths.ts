@@ -76,7 +76,7 @@ export function isPlainNegation(text: string): boolean {
 }
 
 const FOOD_OR_CONSTRAINT_HINT =
-  /\b(veg|nonveg|non-veg|jain|egg|eggetarian|spicy|teekha|mild|sweet|light|heavy|biryani|paneer|dosa|idli|upma|pizza|burger|pasta|noodles|rice|curry|thali|dessert|drink|chai|coffee|soup|salad|chaat|breakfast|lunch|dinner|snack|indian|chinese|italian|south|north|usual|suggest|recommend|table|under|below|less|rs|rupees|₹|min|minutes|eta|cheap|budget|r\d{3}|d\d{4}|\d+)\b/i;
+  /\b(veg|nonveg|non-veg|jain|egg|eggetarian|spicy|teekha|mild|sweet|light|heavy|biryani|paneer|dosa|idli|upma|pizza|burger|pasta|noodles|rice|curry|thali|dessert|drink|chai|coffee|soup|salad|chaat|breakfast|lunch|dinner|snack|indian|chinese|italian|south|north|usual|suggest|recommend|table|under|below|less|rs|rupees|₹|min|minutes|eta|cheap|budget|r\d{3}|d\d{4}|[1-9]\d{2,3})\b/i;
 
 const EDIT_PHRASE_HINT = /\b(make it|ek aur|double|swap|change|remove|clear|another|more|less)\b/i;
 

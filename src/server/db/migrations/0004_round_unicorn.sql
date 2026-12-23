@@ -1,0 +1,2 @@
+ALTER TABLE "conversation_state" ALTER COLUMN "pending_confirmation_id" SET DATA TYPE text;--> statement-breakpoint
+ALTER TABLE "conversation_state" ALTER COLUMN "confirmed_confirmation_id" SET DATA TYPE text;
