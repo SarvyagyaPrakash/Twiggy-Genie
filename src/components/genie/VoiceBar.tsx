@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AUTO_SEND_DELAY_MS,
+  combineSpeechResults,
   detectSpeechSupport,
   VOICE_PRIVACY_NOTE,
   VoiceAutoSendController,
@@ -33,6 +34,8 @@ interface BrowserSpeechRecognition {
 }
 
 type SpeechRecCtor = new () => BrowserSpeechRecognition;
+
+const SILENCE_FINISH_MS = 1200;
 
 interface VoiceBarProps {
   lang: SpeechLang;
@@ -71,6 +74,9 @@ export function VoiceBar({
   const recRef = useRef<BrowserSpeechRecognition | null>(null);
   const sendRef = useRef(onCommitSend);
   const inputRef = useRef(onTranscriptText);
+  const capturedTranscriptRef = useRef("");
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const committedSessionRef = useRef(false);
 
   useEffect(() => {
     sendRef.current = onCommitSend;
@@ -78,6 +84,34 @@ export function VoiceBar({
   }, [onCommitSend, onTranscriptText]);
 
   const autoSendRef = useRef<VoiceAutoSendController | null>(null);
+
+  function clearSilenceTimer() {
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }
+
+  function finishListeningSession() {
+    clearSilenceTimer();
+    const rec = recRef.current;
+    recRef.current = null;
+    setListening(false);
+    if (rec) {
+      try {
+        rec.stop();
+      } catch {
+        // Ignore already-stopped recognition
+      }
+    }
+    if (committedSessionRef.current) return;
+    committedSessionRef.current = true;
+    const text = capturedTranscriptRef.current.trim();
+    if (text) {
+      inputRef.current(text);
+      autoSendRef.current?.handleTranscript(text, true);
+    }
+  }
 
   useEffect(() => {
     const controller = new VoiceAutoSendController(
@@ -91,6 +125,7 @@ export function VoiceBar({
     registerCancelRef?.(() => controller.cancel());
 
     return () => {
+      clearSilenceTimer();
       controller.cancel();
       autoSendRef.current = null;
       try {
@@ -105,13 +140,16 @@ export function VoiceBar({
     if (!support?.recognitionSupported || disabled) return;
 
     if (listening && recRef.current) {
-      recRef.current.stop();
-      setListening(false);
+      finishListeningSession();
       return;
     }
 
     setVoiceError(null);
     autoSendRef.current?.cancel();
+    clearSilenceTimer();
+    capturedTranscriptRef.current = "";
+    committedSessionRef.current = false;
+
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -126,21 +164,28 @@ export function VoiceBar({
     const rec = new Ctor();
     rec.lang = lang;
     rec.interimResults = true;
-    rec.continuous = false;
+    rec.continuous = true;
     rec.maxAlternatives = 1;
 
     rec.onresult = (ev) => {
-      const last = ev.results[ev.results.length - 1];
-      const raw = last?.[0]?.transcript ?? "";
-      const isFinal = Boolean(last?.isFinal);
-      const cleaned = autoSendRef.current?.handleTranscript(raw, isFinal) ?? raw.trim();
-      if (cleaned) {
-        inputRef.current(cleaned);
+      clearSilenceTimer();
+      const { text, allFinal } = combineSpeechResults(ev.results);
+      if (text) {
+        capturedTranscriptRef.current = text;
+        inputRef.current(text);
+      }
+      // Wait for a full silence gap after final speech so mid-sentence pauses never cut off.
+      if (allFinal && text) {
+        silenceTimerRef.current = setTimeout(() => {
+          finishListeningSession();
+        }, SILENCE_FINISH_MS);
       }
     };
 
     rec.onerror = (ev) => {
+      clearSilenceTimer();
       setListening(false);
+      recRef.current = null;
       if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
         setVoiceError("Microphone permission denied. Allow mic access or type your message.");
       } else if (ev.error && ev.error !== "aborted" && ev.error !== "no-speech") {
@@ -149,8 +194,17 @@ export function VoiceBar({
     };
 
     rec.onend = () => {
+      clearSilenceTimer();
       setListening(false);
       recRef.current = null;
+      if (!committedSessionRef.current) {
+        committedSessionRef.current = true;
+        const text = capturedTranscriptRef.current.trim();
+        if (text) {
+          inputRef.current(text);
+          autoSendRef.current?.handleTranscript(text, true);
+        }
+      }
     };
 
     recRef.current = rec;

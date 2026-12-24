@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AUTO_SEND_DELAY_MS,
+  combineSpeechResults,
   detectSpeechSupport,
   pickPreferredVoice,
   summarizeReplyForSpeech,
@@ -86,5 +87,19 @@ describe("unit: voice input/output pure helpers", () => {
     vi.advanceTimersByTime(AUTO_SEND_DELAY_MS);
     expect(sent).toEqual(["haan kar do"]);
     expect(controller.isPending()).toBe(false);
+  });
+
+  it("merges multi-segment continuous speech results cleanly", () => {
+    const partial = combineSpeechResults([
+      { isFinal: true, 0: { transcript: "Order something spicy" } },
+      { isFinal: false, 0: { transcript: "under 300" } },
+    ]);
+    expect(partial).toEqual({ text: "Order something spicy under 300", allFinal: false });
+
+    const done = combineSpeechResults([
+      { isFinal: true, 0: { transcript: "Order something spicy" } },
+      { isFinal: true, 0: { transcript: "under 300, no peanuts" } },
+    ]);
+    expect(done).toEqual({ text: "Order something spicy under 300, no peanuts", allFinal: true });
   });
 });

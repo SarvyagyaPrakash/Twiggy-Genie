@@ -18,11 +18,14 @@ describe("unit: Hinglish fast-paths and eval dataset", () => {
     expect(isPlainAffirmative("theek hai")).toBe(true);
     expect(isPlainAffirmative("order kar do")).toBe(true);
     expect(isPlainAffirmative("haan kar do?")).toBe(false);
+    expect(isPlainAffirmative("हाँ कर दो")).toBe(true);
+    expect(isPlainAffirmative("नहीं रहने दो")).toBe(false);
   });
 
   it("recognizes Hindi/Hinglish plain negations without misreading food constraints", () => {
     expect(isPlainNegation("nahi")).toBe(true);
     expect(isPlainNegation("nahi rehne do")).toBe(true);
+    expect(isPlainNegation("नहीं रहने दो")).toBe(true);
     expect(isPlainNegation("mat karo")).toBe(true);
     expect(isPlainNegation("ruko bhai")).toBe(true);
     expect(isPlainNegation("kuch spicy chahiye 300 ke andar, peanut nahi, main veg hoon")).toBe(
@@ -33,6 +36,7 @@ describe("unit: Hinglish fast-paths and eval dataset", () => {
 
   it("extracts Hindi number-word quantities while ignoring trailing 'do' verbs and budget amounts", () => {
     expect(extractRequestedQuantity("do masala dosa order kar do")).toBe(2);
+    expect(extractRequestedQuantity("दो मसाला डोसा")).toBe(2);
     expect(extractRequestedQuantity("teen idli bhej do")).toBe(3);
     expect(extractRequestedQuantity("chaar samosa please")).toBe(4);
     expect(extractRequestedQuantity("2 paneer dosa")).toBe(2);

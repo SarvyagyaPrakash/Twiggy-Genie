@@ -87,6 +87,24 @@ export function summarizeReplyForSpeech(reply: string, maxChars = 220): string {
   return `${(lastSpace > 40 ? cut.slice(0, lastSpace) : cut).trim()}...`;
 }
 
+/** Merge all Web Speech API recognition segments into one clean transcript and final state. */
+export function combineSpeechResults(
+  results: ArrayLike<{ isFinal?: boolean; 0?: { transcript?: string } }>
+): { text: string; allFinal: boolean } {
+  const parts: string[] = [];
+  let allFinal = results.length > 0;
+  for (let i = 0; i < results.length; i += 1) {
+    const seg = results[i];
+    const t = String(seg?.[0]?.transcript ?? "").trim();
+    if (t) parts.push(t);
+    if (!seg?.isFinal) allFinal = false;
+  }
+  return {
+    text: parts.join(" ").replace(/\s+/g, " ").trim(),
+    allFinal,
+  };
+}
+
 export interface VoiceAutoSendCallbacks {
   onPendingChange: (pendingText: string | null) => void;
   onSend: (text: string) => void;
