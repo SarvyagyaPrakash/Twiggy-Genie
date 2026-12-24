@@ -547,3 +547,15 @@
      The dataset contains cuisines like `South Indian`, `Street Food`, `Healthy`, and `Desserts` (`Fruit Custard`, `Rasmalai`, `Vada Pav`), but has no soups or cold drinks; matching real dish names prevents zero-result rules.
   2. _What happens when Open-Meteo is slow or down?_
      The weather request uses a 3-second `AbortSignal.timeout(3000)` and catches failures without throwing; `getSuggestions()` falls back to IST time-of-day picks and labels each chip with its honest time reason instead of weather.
+
+## Part 3 Step 11 — Group orders: Table mode (`/t/<token>`)
+
+- **What:** Built `src/server/services/tables.ts`, created migration `0005_pale_spot.sql` (`table_rate_events`), added host routes (`GET/POST /api/tables`, `POST /api/tables/[id]/close`, `DELETE /api/tables/[id]/members/[memberId]`) and public guest routes (`GET /api/t/[token]`, `POST /api/t/[token]/join`, `POST/PATCH/DELETE /api/t/[token]/items`), built guest page `src/app/t/[token]/page.tsx` and host `TableHostPanel.tsx` on `/genie`, added per-person `eater_name` preview lines in `orders.ts` and `PreviewCard.tsx`, exposed local `start_table` and `table_status` Genie tools, and added integration tests in `tests/integration/table-mode.test.ts`.
+- **Why:** Groups ordering together often have different diets and allergies; Table mode lets friends join without an account, see their own safe/blocked menu, and prevents unsafe shared dishes from bypassing everyone's restrictions.
+- **How it works:** Starting a table creates a 32-byte random share token stored only as an HMAC-SHA256 hash (`24h` expiry). Guests join with their name, diet, and allergens (`HttpOnly` cookie per table, max `8` members, `20` items per member, DB-backed join/add rate limits), can only modify their own items (`eater_id`), and never see host addresses or budgets. Shared items (`eater_id = null`) and personal items re-check whenever members join or update restrictions, flagging conflicts immediately in host/guest views and blocking `preview_order`. Only the host previews and places the final order.
+- **How I can check it:** Run `npx vitest run tests/integration/table-mode.test.ts`, or open `/genie`, click **Start a group table**, copy the `/t/<token>` link into an incognito window, join with an allergy, add dishes, and preview on the host screen.
+- **2 questions a judge might ask:**
+  1. _What happens if a shared dish is already in the cart and a new guest joins with a matching allergen?_
+     Joining re-evaluates every item via `checkDishForTable`, immediately surfaces a conflict alert on both host and guest screens, and blocks `preview_order` until the conflicting item is removed.
+  2. _How are guests stopped from changing someone else's items or seeing host privacy details?_
+     Every guest mutation resolves the caller's member row from their hashed `HttpOnly` token cookie, rejects edits unless `item.eater_id === member.id` (`403 FORBIDDEN`), rejects removed members immediately (`403 MEMBER_REMOVED`), and guest endpoints never query or return host addresses or budgets.
