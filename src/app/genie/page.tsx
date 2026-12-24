@@ -8,6 +8,13 @@ import { OrderTrackerCard, type TrackerOrderSummary } from "@/components/genie/O
 import { PreviewCard, type PreviewCardData } from "@/components/genie/PreviewCard";
 import { QuickOrderPanel } from "@/components/genie/QuickOrderPanel";
 import { ToolTraceList, type TraceItem } from "@/components/genie/ToolTraceList";
+import { VoiceBar } from "@/components/genie/VoiceBar";
+import {
+  detectSpeechSupport,
+  pickPreferredVoice,
+  summarizeReplyForSpeech,
+  type SpeechLang,
+} from "@/lib/voice";
 
 interface ProfileSummary {
   user_id: string;
@@ -56,6 +63,9 @@ export default function GeniePage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [quickPreview, setQuickPreview] = useState<PreviewCardData | null>(null);
+  const [voiceLang, setVoiceLang] = useState<SpeechLang>("en-IN");
+  const [speakReplies, setSpeakReplies] = useState(false);
+  const cancelVoiceAutoSendRef = useRef<(() => void) | null>(null);
   const msgIdRef = useRef(0);
   const nextId = (prefix: string) => {
     msgIdRef.current += 1;
@@ -229,6 +239,17 @@ export default function GeniePage() {
           },
         ]);
         await Promise.all([refreshCart(), refreshConversations()]);
+        if (speakReplies && finalPayload.reply && detectSpeechSupport().synthesisSupported) {
+          const shortReply = summarizeReplyForSpeech(finalPayload.reply);
+          if (shortReply) {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(shortReply);
+            utter.lang = voiceLang;
+            const picked = pickPreferredVoice(window.speechSynthesis.getVoices(), voiceLang);
+            if (picked) utter.voice = picked;
+            window.speechSynthesis.speak(utter);
+          }
+        }
       }
     } catch {
       setErrorBanner("Network error or offline. Check your connection and try again.");
@@ -747,9 +768,29 @@ export default function GeniePage() {
             )}
           </div>
 
+          <VoiceBar
+            lang={voiceLang}
+            onChangeLang={setVoiceLang}
+            speakReplies={speakReplies}
+            onToggleSpeakReplies={() => {
+              const next = !speakReplies;
+              setSpeakReplies(next);
+              if (!next && typeof window !== "undefined" && "speechSynthesis" in window) {
+                window.speechSynthesis.cancel();
+              }
+            }}
+            disabled={sending}
+            onTranscriptText={(t) => setInput(t)}
+            onCommitSend={(t) => void sendMessage(t)}
+            registerCancelRef={(fn) => {
+              cancelVoiceAutoSendRef.current = fn;
+            }}
+          />
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              cancelVoiceAutoSendRef.current?.();
               void sendMessage(input);
             }}
             className="flex gap-2 border-t border-slate-200 p-3"
@@ -757,9 +798,12 @@ export default function GeniePage() {
             <input
               type="text"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                cancelVoiceAutoSendRef.current?.();
+                setInput(e.target.value);
+              }}
               maxLength={2000}
-              placeholder="Ask for spicy veg under ₹300, or type 'yes' to confirm..."
+              placeholder="Ask in English or Hinglish (e.g. spicy veg under ₹300), or 'yes' to confirm..."
               aria-label="Message to Genie"
               className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
             />
