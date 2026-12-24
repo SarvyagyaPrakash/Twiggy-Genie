@@ -3,7 +3,14 @@
 export interface PreviewCardData {
   confirmation_id: string;
   restaurant?: { name?: string; city?: string };
-  items?: Array<{ dish_id: string; name: string; quantity: number; line_total: number }>;
+  items?: Array<{
+    dish_id: string;
+    name: string;
+    quantity: number;
+    line_total: number;
+    eater_id?: string | null;
+    eater_name?: string;
+  }>;
   total: number;
   eta_minutes: number;
   eta_estimated?: boolean;
@@ -49,9 +56,15 @@ export function PreviewCard({
       {items.length > 0 && (
         <ul className="mt-2.5 space-y-1 text-xs text-slate-700">
           {items.map((it) => (
-            <li key={it.dish_id} className="flex justify-between gap-2">
+            <li
+              key={`${it.dish_id}-${it.eater_id ?? "shared"}`}
+              className="flex justify-between gap-2"
+            >
               <span>
                 {it.quantity} × {it.name}
+                {it.eater_name ? (
+                  <span className="ml-1 text-[11px] text-slate-500">({it.eater_name})</span>
+                ) : null}
               </span>
               <span className="font-medium">₹{it.line_total}</span>
             </li>

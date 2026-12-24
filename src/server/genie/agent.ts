@@ -13,8 +13,10 @@ import {
 import {
   buildLocalMemoryTools,
   buildLocalSuggestionTools,
+  buildLocalTableTools,
   shouldExposeMemoryTool,
   shouldExposeSuggestionsTool,
+  shouldExposeTableTools,
 } from "@/server/genie/local-tools";
 import {
   compactToolResultForModel,
@@ -184,6 +186,10 @@ export function selectStateAwareToolNames(
   }
   if (shouldExposeSuggestionsTool(message)) {
     names.add("get_suggestions");
+  }
+  if (shouldExposeTableTools(message)) {
+    names.add("start_table");
+    names.add("table_status");
   }
   return names;
 }
@@ -387,6 +393,9 @@ export async function runGenieTurn(
     }
     if (shouldExposeSuggestionsTool(trimmedMsg)) {
       rawTools = { ...rawTools, ...buildLocalSuggestionTools(input.profile) };
+    }
+    if (shouldExposeTableTools(trimmedMsg)) {
+      rawTools = { ...rawTools, ...buildLocalTableTools(input.profile.userId) };
     }
 
     // Fast path: plain "yes" while a preview confirmation is pending -> place directly via MCP.

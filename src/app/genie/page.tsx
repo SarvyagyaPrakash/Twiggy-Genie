@@ -7,6 +7,7 @@ import { CartPanel, type CartViewData } from "@/components/genie/CartPanel";
 import { OrderTrackerCard, type TrackerOrderSummary } from "@/components/genie/OrderTrackerCard";
 import { PreviewCard, type PreviewCardData } from "@/components/genie/PreviewCard";
 import { QuickOrderPanel } from "@/components/genie/QuickOrderPanel";
+import { TableHostPanel } from "@/components/genie/TableHostPanel";
 import { ToolTraceList, type TraceItem } from "@/components/genie/ToolTraceList";
 import { VoiceBar } from "@/components/genie/VoiceBar";
 import {
@@ -862,14 +863,19 @@ export default function GeniePage() {
           </form>
         </section>
 
-        {/* Live Cart panel (desktop always visible, mobile drawer) */}
-        <div className={`${mobileCartOpen ? "block" : "hidden"} lg:col-span-3 lg:block`}>
+        {/* Live Cart + Table panel (desktop always visible, mobile drawer) */}
+        <div className={`${mobileCartOpen ? "block" : "hidden"} space-y-4 lg:col-span-3 lg:block`}>
           <CartPanel
             cart={cart}
             busy={cartBusy}
             onChangeQty={(id, q) => void handleCartQty(id, q)}
             onRemove={(id) => void handleCartRemove(id)}
             onPreviewFromCart={() => void handlePreviewFromCart()}
+          />
+          <TableHostPanel
+            city={profile.city}
+            hasCartRestaurant={Boolean(cart?.restaurant)}
+            onCartRefresh={() => void refreshCart()}
           />
         </div>
       </div>
