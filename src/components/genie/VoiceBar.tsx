@@ -112,6 +112,9 @@ export function VoiceBar({
 
     setVoiceError(null);
     autoSendRef.current?.cancel();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
 
     const win = window as unknown as {
       SpeechRecognition?: SpeechRecCtor;

@@ -42,3 +42,16 @@
 - **Tokens (prompt / completion):** **60,976 / 1,144** · **Failovers:** `2`
 - **Actual cost:** ₹0 (free tier; estimated list-price USD cost: \$0.000769/task)
 - **Provider mix:** `google:gemini-flash-lite-latest` (4), `groq:openai/gpt-oss-120b` (1), `groq:qwen/qwen3.8-27b` (1), deterministic fast-paths (8)
+
+---
+
+## Hinglish Eval (`evals/hinglish.json`, 10 Intents, Local `next start`, Real LLMs)
+
+- **File:** `evals/results/step9-hinglish.md` (commit `9b28a5d` + working Hinglish updates)
+- **Task success:** **10/10 (100%)**
+- **Constraint violations:** **0**
+- **Avg / p95 tool calls:** **2.7 / 7** (`6` model calls; `4` deterministic fast-path replies + `4` deterministic `"haan kar do"` / `"theek hai"` confirmations)
+- **Median / p95 latency:** **6,498 ms / 24,656 ms**
+- **Tokens (prompt / completion):** **60,976 / 1,144** · **Failovers:** `2`
+- **Actual cost:** ₹0 (free tier; estimated list-price USD cost: \$0.000769/task)
+- **Provider mix:** `google:gemini-flash-lite-latest` (4), `groq:openai/gpt-oss-120b` (1), `groq:qwen/qwen3.8-27b` (1), deterministic fast-paths (8)
