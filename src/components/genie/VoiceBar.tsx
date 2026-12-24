@@ -35,7 +35,7 @@ interface BrowserSpeechRecognition {
 
 type SpeechRecCtor = new () => BrowserSpeechRecognition;
 
-const SILENCE_FINISH_MS = 1200;
+const SILENCE_FINISH_MS = 1800;
 
 interface VoiceBarProps {
   lang: SpeechLang;
@@ -74,6 +74,7 @@ export function VoiceBar({
   const recRef = useRef<BrowserSpeechRecognition | null>(null);
   const sendRef = useRef(onCommitSend);
   const inputRef = useRef(onTranscriptText);
+  const registerCancelCbRef = useRef(registerCancelRef);
   const capturedTranscriptRef = useRef("");
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const committedSessionRef = useRef(false);
@@ -81,7 +82,8 @@ export function VoiceBar({
   useEffect(() => {
     sendRef.current = onCommitSend;
     inputRef.current = onTranscriptText;
-  }, [onCommitSend, onTranscriptText]);
+    registerCancelCbRef.current = registerCancelRef;
+  }, [onCommitSend, onTranscriptText, registerCancelRef]);
 
   const autoSendRef = useRef<VoiceAutoSendController | null>(null);
 
@@ -122,7 +124,7 @@ export function VoiceBar({
       AUTO_SEND_DELAY_MS
     );
     autoSendRef.current = controller;
-    registerCancelRef?.(() => controller.cancel());
+    registerCancelCbRef.current?.(() => controller.cancel());
 
     return () => {
       clearSilenceTimer();
@@ -134,7 +136,7 @@ export function VoiceBar({
         // Ignore cleanup stop errors
       }
     };
-  }, [registerCancelRef]);
+  }, []);
 
   function toggleListening() {
     if (!support?.recognitionSupported || disabled) return;
