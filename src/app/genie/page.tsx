@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { CartPanel, type CartViewData } from "@/components/genie/CartPanel";
+import { OrderTrackerCard, type TrackerOrderSummary } from "@/components/genie/OrderTrackerCard";
 import { PreviewCard, type PreviewCardData } from "@/components/genie/PreviewCard";
 import { QuickOrderPanel } from "@/components/genie/QuickOrderPanel";
 import { ToolTraceList, type TraceItem } from "@/components/genie/ToolTraceList";
@@ -30,7 +31,7 @@ interface ChatMessage {
   toolTrace?: TraceItem[];
   quickReplies?: string[];
   previewData?: PreviewCardData | null;
-  orderData?: { order_id?: string; total?: number; eta_minutes?: number } | null;
+  orderData?: TrackerOrderSummary | null;
 }
 
 export default function GeniePage() {
@@ -249,7 +250,15 @@ export default function GeniePage() {
           body: JSON.stringify({ conversationId: activeConvId, confirmationId }),
         });
         const json = (await res.json()) as {
-          data?: { order: { id: string; total: number; eta_minutes: number } };
+          data?: {
+            order: {
+              id: string;
+              restaurant_name?: string;
+              status?: string;
+              total: number;
+              eta_minutes: number;
+            };
+          };
           error?: { message?: string };
         };
         if (!res.ok || !json.data) {
@@ -264,7 +273,13 @@ export default function GeniePage() {
             id: nextId("ord"),
             role: "assistant",
             text: `Order placed! Order ID: ${ord.id} (Total ₹${ord.total}, ETA ${ord.eta_minutes} min).`,
-            orderData: { order_id: ord.id, total: ord.total, eta_minutes: ord.eta_minutes },
+            orderData: {
+              order_id: ord.id,
+              restaurant_name: ord.restaurant_name,
+              status: ord.status ?? "PLACED",
+              total: ord.total,
+              eta_minutes: ord.eta_minutes,
+            },
             quickReplies: ["Track my order"],
           },
         ]);
@@ -275,7 +290,13 @@ export default function GeniePage() {
           body: JSON.stringify({ confirmation_id: confirmationId }),
         });
         const json = (await res.json()) as {
-          data?: { id: string; total: number; eta_minutes: number };
+          data?: {
+            id: string;
+            restaurant_name?: string;
+            status?: string;
+            total: number;
+            eta_minutes: number;
+          };
           error?: { message?: string };
         };
         if (!res.ok || !json.data) {
@@ -291,6 +312,8 @@ export default function GeniePage() {
             text: `Order placed! Order ID: ${json.data!.id} (Total ₹${json.data!.total}, ETA ${json.data!.eta_minutes} min).`,
             orderData: {
               order_id: json.data!.id,
+              restaurant_name: json.data!.restaurant_name,
+              status: json.data!.status ?? "PLACED",
               total: json.data!.total,
               eta_minutes: json.data!.eta_minutes,
             },
@@ -663,11 +686,24 @@ export default function GeniePage() {
                 )}
 
                 {m.role === "assistant" && m.orderData?.order_id && (
-                  <div className="mt-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900">
-                    Order #{m.orderData.order_id.slice(0, 8)} placed ·{" "}
-                    <Link href="/orders" className="font-semibold underline">
-                      View & track in Orders →
-                    </Link>
+                  <div className="w-full max-w-[95%]">
+                    <OrderTrackerCard
+                      order={m.orderData}
+                      onDelivered={(ordId, restName) => {
+                        setMessages((prev) => {
+                          const marker = `delivered:${ordId}`;
+                          if (prev.some((x) => x.id === marker)) return prev;
+                          return [
+                            ...prev,
+                            {
+                              id: marker,
+                              role: "assistant",
+                              text: `Your order #${ordId.slice(0, 8)} from ${restName} has been delivered! Enjoy your meal.`,
+                            },
+                          ];
+                        });
+                      }}
+                    />
                   </div>
                 )}
 
