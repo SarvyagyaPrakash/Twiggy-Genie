@@ -59,6 +59,7 @@ const previewOrderOutputSchema = z.object({
       quantity: z.number().int(),
       line_total: z.number().int(),
       eater_id: z.string().optional(),
+      eater_name: z.string().optional(),
     })
   ),
   total: z.number().int(),
@@ -113,6 +114,7 @@ const placeOrderOutputSchema = z.object({
       quantity: z.number().int(),
       line_total: z.number().int(),
       eater_id: z.string().optional(),
+      eater_name: z.string().optional(),
     })
   ),
 });

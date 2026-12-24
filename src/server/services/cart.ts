@@ -62,7 +62,7 @@ async function loadOwnerAndMembers(db: DbOrTx, userId: string, cartId: string) {
       allergens: tableMembers.allergens,
     })
     .from(tableMembers)
-    .where(eq(tableMembers.cartId, cartId));
+    .where(and(eq(tableMembers.cartId, cartId), isNull(tableMembers.removedAt)));
 
   const owner = {
     displayName: profile.name || "you",

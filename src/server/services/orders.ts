@@ -15,6 +15,7 @@ import {
   profiles,
   restaurants,
   tableMembers,
+  tables,
 } from "@/server/db/schema";
 import { normalizeAllergens } from "@/server/safety/allergens";
 import { checkCity, checkRestaurantOpen } from "@/server/safety/availability";
@@ -179,7 +180,7 @@ async function evaluateCartForOrder(
       allergens: tableMembers.allergens,
     })
     .from(tableMembers)
-    .where(eq(tableMembers.cartId, cart.id));
+    .where(and(eq(tableMembers.cartId, cart.id), isNull(tableMembers.removedAt)));
 
   const effectiveDiet = mergeDiet(profile.diet as Diet, options.diet);
   const effectiveAllergens = mergeAllergens(profile.allergens, options.exclude_allergens ?? []);
@@ -293,6 +294,7 @@ async function evaluateCartForOrder(
     cartHash,
     safetyReceipt,
     firstBlocking,
+    members,
   };
 }
 
@@ -332,6 +334,9 @@ export async function previewOrder(
     createdAt: sql`clock_timestamp()`,
   });
 
+  const memberNameById = new Map(evalResult.members.map((m) => [m.id, m.displayName]));
+  const hasActiveTable = evalResult.members.length > 0;
+
   return {
     confirmation_id: rawConfirmationId,
     expires_at: expiresAt.toISOString(),
@@ -349,6 +354,9 @@ export async function previewOrder(
       quantity: i.quantity,
       line_total: i.price * i.quantity,
       eater_id: i.eaterId,
+      ...(hasActiveTable
+        ? { eater_name: i.eaterId ? (memberNameById.get(i.eaterId) ?? "Guest") : "Shared" }
+        : {}),
     })),
     total: evalResult.total,
     eta_minutes: evalResult.etaMinutes,
@@ -483,6 +491,10 @@ export async function placeOrder(userId: string, confirmationId: string) {
       .update(carts)
       .set({ restaurantId: null, updatedAt: now })
       .where(eq(carts.id, evalResult.cart.id));
+    await tx
+      .update(tables)
+      .set({ status: "ordered" })
+      .where(and(eq(tables.cartId, evalResult.cart.id), eq(tables.status, "open")));
 
     return order.id;
   });

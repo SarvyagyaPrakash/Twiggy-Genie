@@ -416,3 +416,17 @@ export const llmDailyUsage = pgTable(
   },
   (table) => [primaryKey({ columns: [table.day, table.provider, table.model] })]
 );
+
+export const tableRateEvents = pgTable(
+  "table_rate_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    action: text("action").notNull(),
+    bucketKey: text("bucket_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("table_rate_events_lookup_idx").on(table.action, table.bucketKey, table.createdAt),
+    check("table_rate_events_action_check", sql`${table.action} IN ('join', 'add')`),
+  ]
+);
