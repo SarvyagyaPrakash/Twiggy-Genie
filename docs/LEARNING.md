@@ -511,3 +511,15 @@
      Serverless functions have execution timeouts; closing before the limit with a `retry` hint and monotonic `id:` lets the browser's `EventSource` automatically reconnect with `Last-Event-ID` and pick up seamlessly at the next transition.
   2. _Why does the stream poller only read the database instead of writing each status step on every tick?_
      Status is deterministically derived from `placedAt`, `SIM_STEP_SECONDS`, and the current clock, so read-only checks avoid redundant database writes on every SSE tick while still catching external cancellations.
+
+## Part 3 Step 8 — Preference memory (G2) and safe reorder
+
+- **What:** Added `recallUsual()`, `reorderFromOrder()`, and `fuzzyScoreRestaurant()` in `src/server/services/memory.ts`, added `POST /api/orders/[id]/reorder`, added the local-only `recall_usual` Genie tool in `src/server/genie/local-tools.ts`, added a **Reorder** button on `/orders`, seeded delivered history for the 3 demo users in `scripts/seed-demo.ts`, and added unit and integration tests.
+- **Why:** Users often want "my usual from X" or want to repeat a past order without browsing from scratch, while every dish must still be checked against their current diet, allergens, budget, and restaurant hours.
+- **How it works:** `recallUsual` reads only past `DELIVERED` orders for the signed-in user, groups baskets by dish signature to find the most frequent basket per restaurant, and ranks typo-tolerant restaurant hints with Levenshtein + token matching (`recall_usual` is exposed to Genie only when the message hints at past orders or memory). `reorderFromOrder` verifies order ownership, loads the current dish and restaurant status, checks each item against the user's current safety rules, adds safe items (or blocks unsafe ones with exact conflict codes and reasons), and never places an order automatically.
+- **How I can check it:** Run `npm run db:seed:demo`, log in as `demo.veg@twiggy.test` on `/orders`, click **Reorder**, or ask Genie `"order my usual from Chaat Hub"`.
+- **2 questions a judge might ask:**
+  1. _Why does reordering check every dish again instead of copying the old order straight to checkout?_
+     The user's diet, allergens, or budget may have changed since that past order, or the restaurant may now be closed, so re-running safety checks prevents unsafe items from entering the cart and still requires a preview confirmation.
+  2. _Why is `recall_usual` a local Genie tool rather than an MCP server tool?_
+     Preference memory is a Genie assistant feature built on top of our existing database service, while keeping the `/mcp` server fixed at the 12 Part 2 contract tools.
