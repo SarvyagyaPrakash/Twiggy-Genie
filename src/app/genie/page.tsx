@@ -31,6 +31,15 @@ interface ConversationSummary {
   updated_at: string;
 }
 
+interface SuggestionChip {
+  dish_id: string;
+  dish_name: string;
+  restaurant_name: string;
+  price: number;
+  reason: string;
+  prompt: string;
+}
+
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -65,6 +74,7 @@ export default function GeniePage() {
   const [quickPreview, setQuickPreview] = useState<PreviewCardData | null>(null);
   const [voiceLang, setVoiceLang] = useState<SpeechLang>("en-IN");
   const [speakReplies, setSpeakReplies] = useState(false);
+  const [suggestions, setSuggestions] = useState<SuggestionChip[]>([]);
   const cancelVoiceAutoSendRef = useRef<(() => void) | null>(null);
   const msgIdRef = useRef(0);
   const nextId = (prefix: string) => {
@@ -122,6 +132,17 @@ export default function GeniePage() {
     setMessages(loaded);
   }, []);
 
+  const refreshSuggestions = useCallback(async () => {
+    try {
+      const res = await fetch("/api/suggestions");
+      if (!res.ok) return;
+      const json = (await res.json()) as { data?: { suggestions?: SuggestionChip[] } };
+      setSuggestions((json.data?.suggestions ?? []).slice(0, 3));
+    } catch {
+      // Non-critical UI enhancement
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     async function init() {
@@ -134,7 +155,7 @@ export default function GeniePage() {
         const json = (await res.json()) as { data?: ProfileSummary };
         if (active && json.data) {
           setProfile(json.data);
-          await Promise.all([refreshCart(), refreshConversations()]);
+          await Promise.all([refreshCart(), refreshConversations(), refreshSuggestions()]);
         }
       } catch {
         if (active) setErrorBanner("Could not reach server. Check your connection.");
@@ -146,7 +167,7 @@ export default function GeniePage() {
     return () => {
       active = false;
     };
-  }, [refreshCart, refreshConversations]);
+  }, [refreshCart, refreshConversations, refreshSuggestions]);
 
   async function sendMessage(textToSend: string) {
     const trimmed = textToSend.trim();
@@ -768,6 +789,30 @@ export default function GeniePage() {
             )}
           </div>
 
+          {suggestions.length > 0 && (
+            <div
+              aria-label="Safe picks for right now"
+              className="border-t border-slate-200 bg-slate-50/40 px-3 py-2"
+            >
+              <p className="mb-1 text-[11px] font-medium text-slate-600">Picked for right now</p>
+              <div className="flex flex-wrap gap-1.5">
+                {suggestions.map((s) => (
+                  <button
+                    key={s.dish_id}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => void sendMessage(s.prompt)}
+                    className="rounded-full border border-teal-200 bg-white px-2.5 py-1 text-left text-[11px] text-slate-800 hover:border-teal-600 hover:bg-teal-50 disabled:opacity-50"
+                  >
+                    <span className="font-semibold text-teal-900">{s.dish_name}</span>
+                    <span className="text-slate-500"> · ₹{s.price}</span>
+                    <span className="text-slate-500"> — {s.reason}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <VoiceBar
             lang={voiceLang}
             onChangeLang={setVoiceLang}
@@ -828,6 +873,18 @@ export default function GeniePage() {
           />
         </div>
       </div>
+
+      <footer className="border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-500">
+        SafeTable server-enforced ordering ·{" "}
+        <a
+          href="https://open-meteo.com/"
+          target="_blank"
+          rel="noreferrer"
+          className="underline hover:text-slate-800"
+        >
+          Weather data by Open-Meteo.com
+        </a>
+      </footer>
     </div>
   );
 }

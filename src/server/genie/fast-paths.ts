@@ -120,7 +120,7 @@ const HINGLISH_DO_PREFIX_VERBS = new Set([
 ]);
 
 const FOOD_OR_CONSTRAINT_HINT =
-  /(?:\b(?:veg|nonveg|non-veg|jain|egg|eggetarian|spicy|teekha|tikha|mild|sweet|meetha|mitha|light|halka|heavy|biryani|paneer|dosa|idli|upma|pizza|burger|pasta|noodles|rice|curry|thali|dessert|drink|chai|coffee|soup|salad|chaat|samosa|roti|naan|dal|sabzi|poha|halwa|lassi|khana|nasta|nashta|breakfast|lunch|dinner|snack|indian|chinese|italian|south|north|usual|suggest|recommend|table|under|below|less|andar|kam|zyada|rs|rupees|₹|min|minutes|eta|cheap|budget|peanuts?|dairy|gluten|soy|shellfish|sesame|mustard|nuts?|onion|garlic|r\d{3}|d\d{4}|[1-9]\d{2,3})\b|मसाला|डोसा|इडली|पनीर|बिरयानी|चाट|समोसा|वेज|जैन|तीखा|स्पाइसी|लाइट|हल्का|मीठा|खाना|पीनट|मूंगफली|रुपये|अंदर|बजट)/i;
+  /(?:\b(?:veg|nonveg|non-veg|jain|egg|eggetarian|spicy|teekha|tikha|mild|sweet|meetha|mitha|light|halka|heavy|biryani|paneer|dosa|idli|upma|pizza|burger|pasta|noodles|rice|curry|thali|dessert|drink|chai|coffee|soup|salad|chaat|samosa|roti|naan|dal|sabzi|poha|halwa|lassi|khana|khane|khaun|bhookh|eat|nasta|nashta|breakfast|lunch|dinner|snack|indian|chinese|italian|south|north|usual|suggest|recommend|table|under|below|less|andar|kam|zyada|rs|rupees|₹|min|minutes|eta|cheap|budget|peanuts?|dairy|gluten|soy|shellfish|sesame|mustard|nuts?|onion|garlic|r\d{3}|d\d{4}|[1-9]\d{2,3})\b|मसाला|डोसा|इडली|पनीर|बिरयानी|चाट|समोसा|वेज|जैन|तीखा|स्पाइसी|लाइट|हल्का|मीठा|खाना|पीनट|मूंगफली|रुपये|अंदर|बजट)/i;
 
 const EDIT_PHRASE_HINT =
   /\b(make it|ek aur|double|swap|change|badal|hatao|hatado|remove|clear|another|more|less|add kar)\b/i;

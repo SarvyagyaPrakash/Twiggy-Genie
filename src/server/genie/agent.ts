@@ -10,7 +10,12 @@ import {
   isPlainAffirmative,
   isPlainNegation,
 } from "@/server/genie/fast-paths";
-import { buildLocalMemoryTools, shouldExposeMemoryTool } from "@/server/genie/local-tools";
+import {
+  buildLocalMemoryTools,
+  buildLocalSuggestionTools,
+  shouldExposeMemoryTool,
+  shouldExposeSuggestionsTool,
+} from "@/server/genie/local-tools";
 import {
   compactToolResultForModel,
   MAX_STEPS_PER_TURN,
@@ -176,6 +181,9 @@ export function selectStateAwareToolNames(
   }
   if (shouldExposeMemoryTool(message)) {
     names.add("recall_usual");
+  }
+  if (shouldExposeSuggestionsTool(message)) {
+    names.add("get_suggestions");
   }
   return names;
 }
@@ -376,6 +384,9 @@ export async function runGenieTurn(
     }
     if (shouldExposeMemoryTool(trimmedMsg)) {
       rawTools = { ...rawTools, ...buildLocalMemoryTools(input.profile.userId) };
+    }
+    if (shouldExposeSuggestionsTool(trimmedMsg)) {
+      rawTools = { ...rawTools, ...buildLocalSuggestionTools(input.profile) };
     }
 
     // Fast path: plain "yes" while a preview confirmation is pending -> place directly via MCP.

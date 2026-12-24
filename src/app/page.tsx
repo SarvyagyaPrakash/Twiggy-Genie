@@ -156,7 +156,15 @@ export default function HomePage() {
         </div>
 
         <footer className="mt-12 border-t border-slate-200 pt-6 text-xs text-slate-500">
-          Twiggy Genie · SafeTable Architecture · 120 restaurants · 3,000 dishes · Region: sin1
+          Twiggy Genie · SafeTable Architecture · 120 restaurants · 3,000 dishes · Region: sin1 ·{" "}
+          <a
+            href="https://open-meteo.com/"
+            target="_blank"
+            rel="noreferrer"
+            className="underline hover:text-slate-800"
+          >
+            Weather data by Open-Meteo.com
+          </a>
         </footer>
       </main>
     </div>

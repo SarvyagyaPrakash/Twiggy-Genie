@@ -22,11 +22,13 @@ test("guest tries Genie, sees enforced profile, previews via Quick Order, and co
   await expect(page).toHaveURL(/\/genie$/);
   await expect(page.getByText("City: Bengaluru")).toBeVisible();
   await expect(page.getByText("Allergens: peanut")).toBeVisible();
+  await expect(page.getByText("Picked for right now")).toBeVisible();
+  await expect(page.getByText("Weather data by Open-Meteo.com")).toBeVisible();
 
   // Deterministic clarifying fast-path check
   await page.getByLabel("Message to Genie").fill("something nice");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByRole("button", { name: "Biryani" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Biryani", exact: true })).toBeVisible();
 
   // Open Quick Order, add dish, preview, capture screenshot, and confirm
   await page.getByRole("button", { name: /Open Quick Order/i }).click();
