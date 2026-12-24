@@ -535,3 +535,15 @@
      In Roman Hindi, `"do"` means either the number `2` before a noun (`"do masala dosa"`) or the polite imperative verb `"give / do it"` at the end of a phrase (`"kar do"`, `"khana do"`). Checking whether a following noun exists and a prefix verb like `"kar"`/`"khana"` is absent avoids turning every command into 2 items.
   2. _How do we prevent accidental voice orders if the microphone hears background speech?_
      The mic never auto-starts, interim text only previews in the input box, final transcripts show a visible 1.5-second cancelable countdown (cancelled immediately if you click Cancel or edit the box), and voice has no direct confirm action—every order still passes the server-side preview gate first.
+
+## Part 3 Step 10 — Time-of-day (IST) & Open-Meteo weather suggestions
+
+- **What:** Added `getSuggestions()`, `getIstTimeSlot()`, and `classifyWeather()` in `src/server/services/suggestions.ts`, added `GET /api/suggestions`, added the local-only `get_suggestions` Genie tool in `src/server/genie/local-tools.ts`, allowed `"what should I eat?"` through `src/server/genie/fast-paths.ts`, added 3 suggestion chips plus `"Weather data by Open-Meteo.com"` attribution in `src/app/genie/page.tsx`, `src/app/page.tsx`, and `README.md`, and added unit tests in `tests/unit/suggestions.test.ts`.
+- **Why:** Users often want meal ideas without knowing what to type; time-of-day in IST plus live city weather makes suggestions relevant while keeping every suggestion strictly checked against diet, allergens, budget, and open status.
+- **How it works:** `getSuggestions()` converts the clock to IST (`UTC+05:30`) to pick a meal slot (`morning`, `noon`, `afternoon`, `evening`, `night`, `late`), computes city center coordinates from unique city restaurants, fetches current temperature/precipitation/WMO weather code from Open-Meteo (with a 3-second timeout and 30-minute per-city memory cache), maps rules to real dishes found in `data/dishes.json`, and falls back cleanly to time-of-day reasons if Open-Meteo fails or times out.
+- **How I can check it:** Run `npm run test:unit` (`tests/unit/suggestions.test.ts` passes `6/6`), visit `/genie` to see 3 **Picked for right now** chips with Open-Meteo attribution in the footer, or ask Genie `"what should I eat?"`.
+- **2 questions a judge might ask:**
+  1. _Why did we inspect `data/dishes.json` before writing the weather and time rules?_
+     The dataset contains cuisines like `South Indian`, `Street Food`, `Healthy`, and `Desserts` (`Fruit Custard`, `Rasmalai`, `Vada Pav`), but has no soups or cold drinks; matching real dish names prevents zero-result rules.
+  2. _What happens when Open-Meteo is slow or down?_
+     The weather request uses a 3-second `AbortSignal.timeout(3000)` and catches failures without throwing; `getSuggestions()` falls back to IST time-of-day picks and labels each chip with its honest time reason instead of weather.

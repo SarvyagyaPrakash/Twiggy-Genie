@@ -136,3 +136,4 @@ See [docs/MCP.md](docs/MCP.md) for all 12 tools, the confirmation diagram, and C
 - Part 1 verification log: [docs/PART1_VERIFICATION.md](docs/PART1_VERIFICATION.md)
 - Learning log: [docs/LEARNING.md](docs/LEARNING.md)
 - AI usage log: [docs/AI_USAGE.md](docs/AI_USAGE.md)
+- Weather attribution: Weather data by Open-Meteo.com (https://open-meteo.com/)
