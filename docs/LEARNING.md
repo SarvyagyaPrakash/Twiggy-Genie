@@ -559,3 +559,15 @@
      Joining re-evaluates every item via `checkDishForTable`, immediately surfaces a conflict alert on both host and guest screens, and blocks `preview_order` until the conflicting item is removed.
   2. _How are guests stopped from changing someone else's items or seeing host privacy details?_
      Every guest mutation resolves the caller's member row from their hashed `HttpOnly` token cookie, rejects edits unless `item.eater_id === member.id` (`403 FORBIDDEN`), rejects removed members immediately (`403 MEMBER_REMOVED`), and guest endpoints never query or return host addresses or budgets.
+
+## Part 3 Step 12 — Final evals, deterministic budget cap, and security hardening
+
+- **What:** Added `extractMaxBudgetCap()` in `src/server/genie/fast-paths.ts` and clamped `search_restaurants.max_price` + `preview_order.max_total` in `src/server/genie/guards.ts`, added `<h1 className="sr-only">` accessibility landmark on `/genie`, expanded `tests/e2e/genie.spec.ts` to test all 8 routes at `375px`, added `tests/integration/hardening.test.ts` (IDOR, XSS inertness, `HttpOnly` + `SameSite=Lax` cookie checks), ran bundle secret scan on `.next/static/`, reran Part 2 `mcp:e2e` (`24/24`), and ran the full 40-intent eval (`final-40` -> fixed budget bug -> `final-clean-40`: `37/40 = 92.5%`, `0` violations).
+- **Why:** Run 1 of the 40-intent eval exposed `2` budget violations (`#13` under ₹150, `#35` under ₹350) when the model ignored inline prompt budgets on users without a stored `default_budget`.
+- **How it works:** Server guard code extracts explicit rupee caps (`under 150`, `below ₹350`, `300 ke andar`) from the user's message and forces them onto `search_restaurants.max_price` and `preview_order.max_total` inside `validateAndSanitizeToolArgs()`, removing any reliance on the model remembering to pass budget caps.
+- **How I can check it:** Read `docs/EVALS.md` and `evals/results/final-clean-40.md`, and run `npm test`, `npm run e2e`, and `npm run mcp:e2e -- http://127.0.0.1:3005`.
+- **2 questions a judge might ask:**
+  1. _Why did `extractMaxBudgetCap` fix `#13` and `#35` better than editing the system prompt?_
+     Models can still forget optional tool arguments like `max_total` when choosing dishes. Enforcing `turnMaxTotal` in server guard code (`guards.ts`) guarantees `preview_order` rejects over-budget totals regardless of model behavior.
+  2. _Why did `#5`, `#15`, and `#29` still fail in the 40-intent eval?_
+     Both Pune and Delhi have zero open Biryani dishes in `data/dishes.json`. Instead of ordering a wrong curry, the agent honestly asked/refused, keeping safety and ground-truth violations at `0`.

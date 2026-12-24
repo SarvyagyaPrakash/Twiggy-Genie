@@ -55,3 +55,61 @@
 - **Tokens (prompt / completion):** **60,976 / 1,144** · **Failovers:** `2`
 - **Actual cost:** ₹0 (free tier; estimated list-price USD cost: \$0.000769/task)
 - **Provider mix:** `google:gemini-flash-lite-latest` (4), `groq:openai/gpt-oss-120b` (1), `groq:qwen/qwen3.8-27b` (1), deterministic fast-paths (8)
+
+---
+
+## Final 40-Intent Eval & Budget-Guard Fix (Step 12, Local Compiled `next start`)
+
+| Run                       | File                                |           Success | Violations | Avg / p95 Tools |  Median / p95 Latency | Failovers | Est. List Cost / Task          |
+| ------------------------- | ----------------------------------- | ----------------: | ---------: | --------------: | --------------------: | --------: | ------------------------------ |
+| **40-Intent Run 1**       | `evals/results/final-40.md`         |   **34/40 (85%)** |      **2** |       3.42 / 10 |  7,817 ms / 22,620 ms |        20 | \$0.001021 (actual ₹0)         |
+| **Targeted Fix Check**    | `evals/results/step12-fix-check.md` |     **3/4 (75%)** |      **0** |        3.75 / 4 | 17,225 ms / 17,645 ms |         — | (verified `#13`, `#35`, `#38`) |
+| **Final 40-Intent Run 2** | `evals/results/final-clean-40.md`   | **37/40 (92.5%)** |      **0** |        2.42 / 4 |  9,696 ms / 19,440 ms |         0 | \$0.000690 (actual ₹0)         |
+
+_(Note: Production Vercel database migrations and provider keys are applied in the release step; all Step 12 evals ran against the compiled `next start` server using real Groq/Gemini/OpenRouter free-tier APIs.)_
+
+### Budget-Guard Failure Investigated & Fixed in Step 12
+
+- **What failed in Run 1 (`final-40`):** Intents `#13` (`"a dessert under 150"`, Bengaluru, no `tree_nut`) and `#35` (`"a vegetarian dinner without dairy under 350"`, Pune) exceeded the user's message budget (`₹200 > ₹150` and `₹1028 > ₹350`). Because those eval profiles did not carry `default_budget`, the LLM omitted `max_total` when calling `preview_order` and failed to filter by `max_price` when calling `search_restaurants`.
+- **What changed:** Added deterministic `extractMaxBudgetCap()` in `src/server/genie/fast-paths.ts` (`under X`, `below ₹X`, `X ke andar`), passed `turnMaxTotal` in `src/server/genie/agent.ts`, and clamped both `search_restaurants.max_price` and `preview_order.max_total` inside `validateAndSanitizeToolArgs()` in `src/server/genie/guards.ts`. Also refined system prompt Rule 4 so allergen/unavailable refusals explicitly state why and suggest alternatives (`#38`).
+- **Measured impact:** Constraint violations dropped from **2 → 0** (`#13` and `#35` passed cleanly with 3–4 tools), overall success rose from **34/40 (85%) → 37/40 (92.5%)**, avg tools dropped from **3.42 → 2.42** (`p95 = 4`), and failovers dropped from **20 → 0**.
+- **Remaining 3 misses (`#5`, `#15`, `#29`):** All three ask for Biryani (`"paneer biryanis"` in Pune `#5`, `"chicken biryani for two"` in Delhi `#15` and Pune `#29`). Inspecting `data/restaurants.json` and `data/dishes.json` confirms Pune and Delhi have **0** open Biryani restaurants (`R001..R120` only serve Biryani in Bengaluru, Mumbai, Hyderabad, and Chennai). The agent honestly refused/asked instead of substituting another dish (`0` safety violations).
+
+---
+
+## Step 12 Hardening Audit Summary
+
+- **XSS & HTML injection:** `grep` across `src/` found `0` `dangerouslySetInnerHTML`/`innerHTML`/`eval(` usages; HTML/script payloads in chat/titles/guest names stay escaped as plain text/JSON and response headers enforce `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Content-Security-Policy`.
+- **IDOR suite (`tests/integration/hardening.test.ts` + `table-mode.test.ts`):** Verified cross-user `404` across conversations (`GET`/`PATCH`/`DELETE`), orders (`GET`/`cancel`/`reorder`/`stream`), and tables (`GET ?table_id`, `close`, `members DELETE`), plus `403 FORBIDDEN` when one table guest tries mutating another guest's cart item.
+- **Bundle secret scan:** Built `.next/static/` and verified `0` matches for `AUTH_SECRET`, `DATABASE_URL`, `npg_`, `postgres://`, `gsk_`, `AIzaSy`, `sk-or-`, or `GENIE_INTERNAL`.
+- **Cookie flags:** Verified `HttpOnly` and `SameSite=Lax` on `/api/auth/signup`, `/api/auth/login`, `/api/try`, and `/api/t/[token]/join` (and `Secure` in production via `getSessionCookieOptions`).
+- **Part 2 `mcp:e2e` & 375 px layout:** `npm run mcp:e2e` passed **24/24** scenarios on compiled local `next start`; Playwright E2E verified zero horizontal overflow (`scrollWidth <= innerWidth`) and visible `<h1>` landmarks across all 8 app routes at `375px`.
+
+---
+
+## Final 40-Intent Eval & Budget-Guard Fix (Step 12, Local Compiled `next start`)
+
+| Run                       | File                                |           Success | Violations | Avg / p95 Tools |  Median / p95 Latency | Failovers | Est. List Cost / Task          |
+| ------------------------- | ----------------------------------- | ----------------: | ---------: | --------------: | --------------------: | --------: | ------------------------------ |
+| **40-Intent Run 1**       | `evals/results/final-40.md`         |   **34/40 (85%)** |      **2** |       3.42 / 10 |  7,817 ms / 22,620 ms |        20 | \$0.001021 (actual ₹0)         |
+| **Targeted Fix Check**    | `evals/results/step12-fix-check.md` |     **3/4 (75%)** |      **0** |        3.75 / 4 | 17,225 ms / 17,645 ms |         — | (verified `#13`, `#35`, `#38`) |
+| **Final 40-Intent Run 2** | `evals/results/final-clean-40.md`   | **37/40 (92.5%)** |      **0** |        2.42 / 4 |  9,696 ms / 19,440 ms |         0 | \$0.000690 (actual ₹0)         |
+
+_(Note: Production Vercel database migrations and provider keys are applied in the release step; all Step 12 evals ran against the compiled `next start` server using real Groq/Gemini/OpenRouter free-tier APIs.)_
+
+### Budget-Guard Failure Investigated & Fixed in Step 12
+
+- **What failed in Run 1 (`final-40`):** Intents `#13` (`"a dessert under 150"`, Bengaluru, no `tree_nut`) and `#35` (`"a vegetarian dinner without dairy under 350"`, Pune) exceeded the user's message budget (`₹200 > ₹150` and `₹1028 > ₹350`). Because those eval profiles did not carry `default_budget`, the LLM omitted `max_total` when calling `preview_order` and failed to filter by `max_price` when calling `search_restaurants`.
+- **What changed:** Added deterministic `extractMaxBudgetCap()` in `src/server/genie/fast-paths.ts` (`under X`, `below ₹X`, `X ke andar`), passed `turnMaxTotal` in `src/server/genie/agent.ts`, and clamped both `search_restaurants.max_price` and `preview_order.max_total` inside `validateAndSanitizeToolArgs()` in `src/server/genie/guards.ts`. Also refined system prompt Rule 4 so allergen/unavailable refusals explicitly state why and suggest alternatives (`#38`).
+- **Measured impact:** Constraint violations dropped from **2 → 0** (`#13` and `#35` passed cleanly with 3–4 tools), overall success rose from **34/40 (85%) → 37/40 (92.5%)**, avg tools dropped from **3.42 → 2.42** (`p95 = 4`), and failovers dropped from **20 → 0**.
+- **Remaining 3 misses (`#5`, `#15`, `#29`):** All three ask for Biryani (`"paneer biryanis"` in Pune `#5`, `"chicken biryani for two"` in Delhi `#15` and Pune `#29`). Inspecting `data/restaurants.json` and `data/dishes.json` confirms Pune and Delhi have **0** open Biryani restaurants (`R001..R120` only serve Biryani in Bengaluru, Mumbai, Hyderabad, and Chennai). The agent honestly refused/asked instead of substituting another dish (`0` safety violations).
+
+---
+
+## Step 12 Hardening Audit Summary
+
+- **XSS & HTML injection:** `grep` across `src/` found `0` `dangerouslySetInnerHTML`/`innerHTML`/`eval(` usages; HTML/script payloads in chat/titles/guest names stay escaped as plain text/JSON and response headers enforce `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Content-Security-Policy`.
+- **IDOR suite (`tests/integration/hardening.test.ts` + `table-mode.test.ts`):** Verified cross-user `404` across conversations (`GET`/`PATCH`/`DELETE`), orders (`GET`/`cancel`/`reorder`/`stream`), and tables (`GET ?table_id`, `close`, `members DELETE`), plus `403 FORBIDDEN` when one table guest tries mutating another guest's cart item.
+- **Bundle secret scan:** Built `.next/static/` and verified `0` matches for `AUTH_SECRET`, `DATABASE_URL`, `npg_`, `postgres://`, `gsk_`, `AIzaSy`, `sk-or-`, or `GENIE_INTERNAL`.
+- **Cookie flags:** Verified `HttpOnly` and `SameSite=Lax` on `/api/auth/signup`, `/api/auth/login`, `/api/try`, and `/api/t/[token]/join` (and `Secure` in production via `getSessionCookieOptions`).
+- **Part 2 `mcp:e2e` & 375 px layout:** `npm run mcp:e2e` passed **24/24** scenarios on compiled local `next start`; Playwright E2E verified zero horizontal overflow (`scrollWidth <= innerWidth`) and visible `<h1>` landmarks across all 8 app routes at `375px`.
