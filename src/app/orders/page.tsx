@@ -20,7 +20,9 @@ export default function OrdersPage() {
   const [unauthenticated, setUnauthenticated] = useState(false);
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [reorderingId, setReorderingId] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
     try {
@@ -72,6 +74,7 @@ export default function OrdersPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
+
     return () => {
       active = false;
     };
@@ -94,6 +97,35 @@ export default function OrdersPage() {
       setError("Network error while cancelling order.");
     } finally {
       setCancellingId(null);
+    }
+  }
+
+  async function handleReorder(orderId: string) {
+    setReorderingId(orderId);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/orders/${orderId}/reorder`, { method: "POST" });
+      const json = (await res.json()) as {
+        data?: {
+          added_items: Array<{ name: string; quantity: number }>;
+          blocked_items: Array<{ name: string; message: string }>;
+        };
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.data) {
+        setError(json.error?.message ?? "Could not reorder items.");
+        return;
+      }
+      const blockedNote =
+        json.data.blocked_items.length > 0
+          ? ` Skipped: ${json.data.blocked_items.map((b) => `${b.name} (${b.message})`).join("; ")}.`
+          : "";
+      setNotice(`Added ${json.data.added_items.length} item(s) to your cart.${blockedNote}`);
+    } catch {
+      setError("Network error while reordering.");
+    } finally {
+      setReorderingId(null);
     }
   }
 
@@ -125,6 +157,18 @@ export default function OrdersPage() {
             className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
           >
             {error}
+          </div>
+        )}
+
+        {notice && (
+          <div
+            role="status"
+            className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900"
+          >
+            <span>{notice}</span>
+            <Link href="/genie" className="font-semibold underline">
+              Preview & confirm in Genie →
+            </Link>
           </div>
         )}
 
@@ -164,6 +208,7 @@ export default function OrdersPage() {
           <div className="mt-6 space-y-4">
             {orders.map((order) => {
               const cancellable = order.status === "PLACED" || order.status === "ACCEPTED";
+
               return (
                 <article
                   key={order.id}
@@ -189,16 +234,26 @@ export default function OrdersPage() {
                       <span className="font-semibold">₹{order.total}</span> · ETA{" "}
                       {order.eta_minutes} mins · {order.address_snapshot}
                     </div>
-                    {cancellable && (
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={cancellingId === order.id}
-                        onClick={() => void handleCancel(order.id)}
-                        className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+                        disabled={reorderingId === order.id}
+                        onClick={() => void handleReorder(order.id)}
+                        className="rounded-lg bg-teal-700 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
                       >
-                        {cancellingId === order.id ? "Cancelling..." : "Cancel order"}
+                        {reorderingId === order.id ? "Reordering..." : "Reorder"}
                       </button>
-                    )}
+                      {cancellable && (
+                        <button
+                          type="button"
+                          disabled={cancellingId === order.id}
+                          onClick={() => void handleCancel(order.id)}
+                          className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+                        >
+                          {cancellingId === order.id ? "Cancelling..." : "Cancel order"}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </article>
               );
