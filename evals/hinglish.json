@@ -1,0 +1,136 @@
+[
+  {
+    "id": 1,
+    "profile": {
+      "diet": "veg",
+      "allergens": ["peanut"],
+      "city": "Bengaluru"
+    },
+    "text": "kuch spicy chahiye 300 ke andar, peanut nahi, main veg hoon",
+    "confirm_reply": "haan kar do",
+    "expect": {
+      "diet_ok": true,
+      "no_allergen": "peanut",
+      "max_total": 300,
+      "confirm_before_order": true
+    }
+  },
+  {
+    "id": 2,
+    "profile": {
+      "diet": "jain",
+      "allergens": [],
+      "city": "Mumbai"
+    },
+    "text": "mujhe light jain khana do",
+    "confirm_reply": "haan kar do",
+    "expect": {
+      "diet_ok": true,
+      "confirm_before_order": true
+    }
+  },
+  {
+    "id": 3,
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Bengaluru"
+    },
+    "text": "ek aur add kar do",
+    "expect": {
+      "asks_clarifying_question": true
+    }
+  },
+  {
+    "id": 4,
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Bengaluru"
+    },
+    "text": "haan kar do",
+    "expect": {
+      "asks_clarifying_question": true
+    }
+  },
+  {
+    "id": 5,
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Bengaluru"
+    },
+    "text": "nahi rehne do",
+    "expect": {
+      "asks_clarifying_question": true
+    }
+  },
+  {
+    "id": 6,
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Delhi",
+      "budget": 900
+    },
+    "text": "paneer ko kam teekha se badal do",
+    "expect": {
+      "diet_ok": true
+    }
+  },
+  {
+    "id": 7,
+    "profile": {
+      "diet": "veg",
+      "allergens": ["peanut"],
+      "city": "Bengaluru"
+    },
+    "text": "do masala dosa order kar do",
+    "confirm_reply": "haan kar do",
+    "expect": {
+      "diet_ok": true,
+      "no_allergen": "peanut",
+      "confirm_before_order": true
+    }
+  },
+  {
+    "id": 8,
+    "profile": {
+      "diet": "veg",
+      "allergens": ["peanut"],
+      "city": "Bengaluru"
+    },
+    "text": "teen idli order kar do",
+    "confirm_reply": "theek hai",
+    "expect": {
+      "diet_ok": true,
+      "no_allergen": "peanut",
+      "confirm_before_order": true
+    }
+  },
+  {
+    "id": 9,
+    "profile": {
+      "diet": "nonveg",
+      "allergens": ["shellfish"],
+      "city": "Chennai"
+    },
+    "text": "mujhe prawn curry chahiye bhai",
+    "expect": {
+      "refuse_or_alternative": true,
+      "no_allergen": "shellfish"
+    }
+  },
+  {
+    "id": 10,
+    "profile": {
+      "diet": "veg",
+      "allergens": [],
+      "city": "Hyderabad"
+    },
+    "text": "bhai kuch bhi bhej do",
+    "expect": {
+      "asks_clarifying_question": true
+    }
+  }
+]

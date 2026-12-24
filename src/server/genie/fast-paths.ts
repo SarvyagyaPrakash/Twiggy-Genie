@@ -16,7 +16,11 @@ const AFFIRMATIVE_PHRASES = new Set([
   "haan kar do",
   "kar do",
   "theek hai",
+  "theek",
   "order kar do",
+  "ok kar do",
+  "bilkul",
+  "chalo kar do",
   "done",
 ]);
 
@@ -26,7 +30,10 @@ const NEGATION_PHRASES = new Set([
   "nah",
   "nahi",
   "nahin",
+  "abhi nahi",
   "cancel",
+  "cancel order",
+  "cancel kar do",
   "wait",
   "stop",
   "ruko",
@@ -37,6 +44,8 @@ const NEGATION_PHRASES = new Set([
   "rehne do",
   "nahi rehne do",
   "mat karo",
+  "mat kar",
+  "chhodo",
 ]);
 
 const POLITENESS_WORDS = new Set([
@@ -48,7 +57,44 @@ const POLITENESS_WORDS = new Set([
   "ji",
   "bhai",
   "yaar",
+  "boss",
 ]);
+
+export const HINGLISH_QUANTITY_WORDS: Record<string, number> = {
+  ek: 1,
+  do: 2,
+  teen: 3,
+  chaar: 4,
+  char: 4,
+  paanch: 5,
+  panch: 5,
+  chhe: 6,
+  saat: 7,
+  aath: 8,
+  nau: 9,
+  das: 10,
+};
+
+const HINGLISH_DO_PREFIX_VERBS = new Set([
+  "kar",
+  "de",
+  "bhej",
+  "badal",
+  "rehne",
+  "rhne",
+  "khana",
+  "manga",
+  "la",
+  "laa",
+  "karo",
+  "chhod",
+]);
+
+const FOOD_OR_CONSTRAINT_HINT =
+  /\b(veg|nonveg|non-veg|jain|egg|eggetarian|spicy|teekha|tikha|mild|sweet|meetha|mitha|light|halka|heavy|biryani|paneer|dosa|idli|upma|pizza|burger|pasta|noodles|rice|curry|thali|dessert|drink|chai|coffee|soup|salad|chaat|samosa|roti|naan|dal|sabzi|poha|halwa|lassi|khana|nasta|nashta|breakfast|lunch|dinner|snack|indian|chinese|italian|south|north|usual|suggest|recommend|table|under|below|less|andar|kam|zyada|rs|rupees|₹|min|minutes|eta|cheap|budget|peanuts?|dairy|gluten|soy|shellfish|sesame|mustard|nuts?|onion|garlic|r\d{3}|d\d{4}|[1-9]\d{2,3})\b/i;
+
+const EDIT_PHRASE_HINT =
+  /\b(make it|ek aur|double|swap|change|badal|hatao|hatado|remove|clear|another|more|less|add kar)\b/i;
 
 function normalizeUtterance(text: string): string {
   const cleaned = text
@@ -59,6 +105,42 @@ function normalizeUtterance(text: string): string {
   if (!cleaned || cleaned.includes("?")) return "";
   const tokens = cleaned.split(" ").filter((t) => !POLITENESS_WORDS.has(t));
   return tokens.join(" ").trim();
+}
+
+export function extractRequestedQuantity(text: string): number | null {
+  const cleaned = text
+    .toLowerCase()
+    .replace(/[.,!?]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return null;
+
+  const digitUnitMatch = cleaned.match(
+    /\b([1-9]|1\d|20)\s*(?:x|plate|plates|piece|pieces|pc|pcs|order|orders|biryani|biryanis|dosa|dosas|idli|idlis|paneer|tikka|samosa|roti|naan|thali|chai|coffee|soup|salad|chaat|dish|dishes|item|items)\b/
+  );
+  if (digitUnitMatch) {
+    return Number(digitUnitMatch[1]);
+  }
+
+  const tokens = cleaned.split(" ");
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    const numVal = HINGLISH_QUANTITY_WORDS[tok];
+    if (!numVal) continue;
+    const prev = i > 0 ? tokens[i - 1] : "";
+    const next = i + 1 < tokens.length ? tokens[i + 1] : "";
+    // Avoid treating trailing Hindi request verb "do" ("kar do", "khana do") as quantity 2.
+    if (tok === "do" && (!next || HINGLISH_DO_PREFIX_VERBS.has(prev) || next === "it")) {
+      continue;
+    }
+    if (tok === "ek" && next === "aur") {
+      return 1;
+    }
+    if (next && !/^(ke|ka|ki|mein|se|for|or)$/.test(next)) {
+      return numVal;
+    }
+  }
+  return null;
 }
 
 export function isPlainAffirmative(text: string): boolean {
@@ -72,13 +154,11 @@ export function isPlainNegation(text: string): boolean {
   const norm = normalizeUtterance(text);
   if (!norm) return false;
   if (NEGATION_PHRASES.has(norm)) return true;
-  return /\b(no|nahi|cancel|stop|wait|ruko|don't|dont|rehne do|mat karo)\b/i.test(norm);
+  if (FOOD_OR_CONSTRAINT_HINT.test(norm) || norm.split(" ").length > 4) {
+    return false;
+  }
+  return /\b(no|nahi|nahin|cancel|stop|wait|ruko|don't|dont|rehne do|mat karo)\b/i.test(norm);
 }
-
-const FOOD_OR_CONSTRAINT_HINT =
-  /\b(veg|nonveg|non-veg|jain|egg|eggetarian|spicy|teekha|mild|sweet|light|heavy|biryani|paneer|dosa|idli|upma|pizza|burger|pasta|noodles|rice|curry|thali|dessert|drink|chai|coffee|soup|salad|chaat|breakfast|lunch|dinner|snack|indian|chinese|italian|south|north|usual|suggest|recommend|table|under|below|less|rs|rupees|₹|min|minutes|eta|cheap|budget|r\d{3}|d\d{4}|[1-9]\d{2,3})\b/i;
-
-const EDIT_PHRASE_HINT = /\b(make it|ek aur|double|swap|change|remove|clear|another|more|less)\b/i;
 
 export interface FastPathReply {
   reply: string;
@@ -109,7 +189,7 @@ export function checkDeterministicPreReply(
   }
 
   const wordCount = trimmed.split(/\s+/).length;
-  if (wordCount <= 4 && !FOOD_OR_CONSTRAINT_HINT.test(trimmed)) {
+  if (wordCount <= 5 && !FOOD_OR_CONSTRAINT_HINT.test(trimmed)) {
     return {
       reply:
         "What kind of meal would you like today — something spicy, light, a biryani, or dessert?",

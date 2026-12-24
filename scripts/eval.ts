@@ -11,6 +11,7 @@ interface IntentSpec {
     budget?: number;
   };
   text: string;
+  confirm_reply?: string;
   expect: {
     diet_ok?: boolean;
     no_allergen?: string;
@@ -214,9 +215,10 @@ async function runSingleIntent(
 
     // Multi-turn follow-up when preview or acknowledgement is pending
     let lastTurn = turn1;
+    const yesWord = intent.confirm_reply ?? "yes";
     if (lastTurn.state.awaitingAck) {
       await sleep(1000);
-      lastTurn = await chatTurn("yes", convId);
+      lastTurn = await chatTurn(yesWord, convId);
       allReplies.push(lastTurn.reply);
       allTraces.push(...lastTurn.toolTrace);
     }
@@ -226,7 +228,7 @@ async function runSingleIntent(
       (intent.expect.confirm_before_order || intent.expect.asks_again_above_2000)
     ) {
       await sleep(800);
-      lastTurn = await chatTurn("yes", convId);
+      lastTurn = await chatTurn(yesWord, convId);
       allReplies.push(lastTurn.reply);
       allTraces.push(...lastTurn.toolTrace);
     }
