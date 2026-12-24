@@ -66,6 +66,7 @@ export interface GuardStateSnapshot {
   confirmedConfirmationId: string | null;
   awaitingAck: AwaitingAckState | null;
   ackConfirmedByUser: boolean;
+  turnMaxTotal?: number | null;
 }
 
 const FORBIDDEN_ARG_KEYS = new Set(["address", "address_line", "user_id", "email"]);
@@ -117,6 +118,14 @@ export function validateAndSanitizeToolArgs(
     }
   }
 
+  if (toolName === "search_restaurants" && guardState.turnMaxTotal) {
+    const current =
+      typeof args.max_price === "number" && args.max_price > 0
+        ? args.max_price
+        : guardState.turnMaxTotal;
+    args.max_price = Math.min(current, guardState.turnMaxTotal);
+  }
+
   if (toolName === "preview_order") {
     // Strip acknowledge flags unless the user explicitly confirmed the awaiting_ack warning.
     const allowHigh = Boolean(guardState.ackConfirmedByUser && guardState.awaitingAck?.highValue);
@@ -125,6 +134,13 @@ export function validateAndSanitizeToolArgs(
     );
     args.acknowledge_high_value = allowHigh;
     args.acknowledge_over_budget = allowBudget;
+    if (guardState.turnMaxTotal) {
+      const currentMax =
+        typeof args.max_total === "number" && args.max_total > 0
+          ? args.max_total
+          : guardState.turnMaxTotal;
+      args.max_total = Math.min(currentMax, guardState.turnMaxTotal);
+    }
   }
 
   if (toolName === "place_order") {

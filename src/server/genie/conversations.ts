@@ -2,6 +2,7 @@ import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { AppError } from "@/server/contracts/errors";
 import { getDb } from "@/server/db/client";
 import { conversations, llmDailyUsage, messages, users } from "@/server/db/schema";
+import { isMockLlmEnabled } from "@/server/llm/mock";
 
 const GUEST_DAILY_MESSAGE_LIMIT = 25;
 const USER_DAILY_MESSAGE_LIMIT = 100;
@@ -37,6 +38,10 @@ export async function enforceGenieCaps(userId: string): Promise<void> {
       "QUOTA_EXHAUSTED",
       `Daily message limit (${userLimit}) reached. Use Quick Order below or try again tomorrow.`
     );
+  }
+
+  if (isMockLlmEnabled()) {
+    return;
   }
 
   const day = startOfDay.toISOString().slice(0, 10);

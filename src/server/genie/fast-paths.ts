@@ -228,3 +228,23 @@ export function checkDeterministicPreReply(
 
   return null;
 }
+
+/** Extract an explicit user-stated maximum rupee budget ("under 150", "below ₹350", "300 ke andar"). */
+export function extractMaxBudgetCap(text: string): number | null {
+  const cleaned = text.replace(/,/g, "");
+  const prefixMatch = cleaned.match(
+    /\b(?:under|below|within|less\s+than|up\s+to|upto|max(?:imum)?|budget(?:\s+of)?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})\b/i
+  );
+  if (prefixMatch) {
+    const val = Number(prefixMatch[1]);
+    return Number.isFinite(val) && val >= 20 ? val : null;
+  }
+  const hindiSuffix = cleaned.match(
+    /\b(\d{2,5})\s*(?:₹|rs\.?|rupees?|inr)?\s*(?:ke\s+andar|se\s+kam|tak)\b/i
+  );
+  if (hindiSuffix) {
+    const val = Number(hindiSuffix[1]);
+    return Number.isFinite(val) && val >= 20 ? val : null;
+  }
+  return null;
+}

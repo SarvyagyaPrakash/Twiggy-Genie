@@ -494,6 +494,7 @@ export default function GeniePage() {
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <AppHeader />
+      <h1 className="sr-only">Twiggy Genie Chat</h1>
 
       {/* Enforced profile summary bar */}
       <div className="border-b border-slate-200 bg-white">

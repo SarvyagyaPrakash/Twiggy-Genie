@@ -8,6 +8,7 @@ import {
 } from "@/server/genie/agent";
 import {
   checkDeterministicPreReply,
+  extractMaxBudgetCap,
   isPlainAffirmative,
   isPlainNegation,
 } from "@/server/genie/fast-paths";
@@ -319,6 +320,7 @@ describe("unit: Genie fast paths, guards, and malicious-model suite", () => {
     expect(previewCalls[0]).toEqual({
       acknowledge_high_value: false,
       acknowledge_over_budget: false,
+      max_total: 300,
     });
     expect(res.toolTrace.find((t) => t.tool === "search_restaurants")?.errorCode).toBe(
       "FORBIDDEN_ARGUMENT"
@@ -400,5 +402,36 @@ describe("unit: Genie fast paths, guards, and malicious-model suite", () => {
     expect(res.usage.provider).toBe("deterministic");
     expect(res.orderData?.order_id).toBe("ord-123");
     expect(buildGenieSystemPrompt(SAMPLE_PROFILE, state).length).toBeLessThan(1200);
+  });
+
+  it("extracts explicit user budget caps and clamps search_restaurants and preview_order", () => {
+    expect(extractMaxBudgetCap("a dessert under 150")).toBe(150);
+    expect(extractMaxBudgetCap("a vegetarian dinner without dairy under ₹350")).toBe(350);
+    expect(extractMaxBudgetCap("kuch spicy chahiye 300 ke andar")).toBe(300);
+    expect(extractMaxBudgetCap("order 10 paneer biryanis")).toBeNull();
+
+    const searchArgs = validateAndSanitizeToolArgs(
+      "search_restaurants",
+      { cuisine: "Desserts", max_price: 500 },
+      {
+        confirmedConfirmationId: null,
+        awaitingAck: null,
+        ackConfirmedByUser: false,
+        turnMaxTotal: 150,
+      }
+    );
+    expect(searchArgs.max_price).toBe(150);
+
+    const previewArgs = validateAndSanitizeToolArgs(
+      "preview_order",
+      {},
+      {
+        confirmedConfirmationId: null,
+        awaitingAck: null,
+        ackConfirmedByUser: false,
+        turnMaxTotal: 150,
+      }
+    );
+    expect(previewArgs.max_total).toBe(150);
   });
 });

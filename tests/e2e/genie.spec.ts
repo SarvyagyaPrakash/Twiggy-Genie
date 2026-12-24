@@ -43,10 +43,23 @@ test("guest tries Genie, sees enforced profile, previews via Quick Order, and co
   await page.getByRole("button", { name: "Confirm order" }).click();
   await expect(page.getByText(/Confirmed and placed! Order ID:/)).toBeVisible();
 
-  // Mobile 375px layout check
+  // Mobile 375px layout and heading/accessibility check across all routes
   await page.setViewportSize({ width: 375, height: 812 });
-  const hasOverflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > window.innerWidth
-  );
-  expect(hasOverflow).toBe(false);
+  for (const route of [
+    "/genie",
+    "/",
+    "/try",
+    "/orders",
+    "/profile",
+    "/connect",
+    "/login",
+    "/signup",
+  ]) {
+    await page.goto(route);
+    await expect(page.locator("h1").first()).toBeVisible();
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(hasOverflow, `Horizontal overflow on ${route} at 375px`).toBe(false);
+  }
 });
