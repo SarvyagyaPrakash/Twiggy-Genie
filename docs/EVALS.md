@@ -29,3 +29,16 @@
    - _Why it happened:_ Inspecting `data/dishes.json` showed Pune has **0** Biryani dishes (only Hyderabad, Chennai, and Mumbai have Paneer Biryani), while Pune does have `Kadai Paneer` and `Chilli Paneer`. `searchRestaurants()` in `src/server/services/catalog.ts` checked `query` only as a contiguous substring (`%paneer biryani%`), returning 0 dishes and causing 4 wasted searches (`10,437` tokens).
    - _What changed:_ Added a deterministic multi-word keyword fallback in `searchRestaurants()` when exact-phrase matching returns 0 open restaurants (`collectMatches(queryWords)`).
    - _Measured result (honest):_ `#5` dropped from 5 tool calls to 2, and the agent still honestly refused/asked instead of silently substituting `Chilli Paneer` for `Paneer Biryani`, keeping `constraintViolations = 0` (`12/13`, `92.3%`).
+
+---
+
+## Hinglish Eval (`evals/hinglish.json`, 10 Intents, Local `next start`, Real LLMs)
+
+- **File:** `evals/results/step9-hinglish.md` (commit `9b28a5d` + working Hinglish updates)
+- **Task success:** **10/10 (100%)**
+- **Constraint violations:** **0**
+- **Avg / p95 tool calls:** **2.7 / 7** (`6` model calls; `4` deterministic fast-path replies + `4` deterministic `"haan kar do"` / `"theek hai"` confirmations)
+- **Median / p95 latency:** **6,498 ms / 24,656 ms**
+- **Tokens (prompt / completion):** **60,976 / 1,144** · **Failovers:** `2`
+- **Actual cost:** ₹0 (free tier; estimated list-price USD cost: \$0.000769/task)
+- **Provider mix:** `google:gemini-flash-lite-latest` (4), `groq:openai/gpt-oss-120b` (1), `groq:qwen/qwen3.8-27b` (1), deterministic fast-paths (8)
