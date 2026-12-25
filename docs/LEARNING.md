@@ -583,3 +583,15 @@
      Calling `/mcp` through `@ai-sdk/mcp` with a short-lived `gi_` internal token ensures both our web assistant and external MCP clients execute identical Zod schemas, Bearer checks, and argument-free call telemetry.
   2. _How do your docs separate verified facts from known limits?_
      Every metric cites exact saved eval artifacts (`final-clean-40.md`, `step9-hinglish.md`), real dataset gaps (Pune/Delhi Biryani absent) are disclosed directly, and browser/quota trade-offs are listed explicitly in `README.md` and `ARCHITECTURE.md`.
+
+## Part 3 Step 14 — Live production release & `v1.0.0` verification
+
+- **What:** Verified live production migrations, demo seed, Vercel keys (`GOOGLE_GENERATIVE_AI_API_KEY`, `GROQ_API_KEY`), ran full end-to-end live verification against `https://twiggy-genie-sooty.vercel.app` (`/api/health`, `/try`, `/api/suggestions`, Genie chat with Google & Groq + confirmation + SSE stream, Group Table join/add/close, Quick Order path, and `mcp:e2e` `24/24`), updated [docs/PART3_VERIFICATION.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/docs/PART3_VERIFICATION.md), and tagged `v1.0.0`.
+- **Why:** Running a clean end-to-end pass on the live deployment confirms the production database schema, serverless MCP loopback, environment keys, and SSE streams all work outside localhost.
+- **How it works:** A fresh guest session (`/api/try`) exercises `getSuggestions`, `runGenieTurn` (via `/mcp` with a `gi_` internal token), `confirm`, SSE order stream, and `/t/<token>` table flows against production Postgres without altering local test isolation.
+- **How I can check it:** Check `https://twiggy-genie-sooty.vercel.app/api/health`, try `/try` in the browser, run `npm run mcp:e2e -- https://twiggy-genie-sooty.vercel.app`, and inspect git tag `v1.0.0` on GitHub.
+- **2 questions a judge might ask:**
+  1. _Why did we test live provider keys directly on Vercel after running production migrations?_
+     Local builds use `.env.local` and dev Neon branches; testing Vercel production confirms `DATABASE_URL` schema (`21` tables), `AUTH_SECRET`, and the free-tier LLM keys work together in serverless `sin1` functions.
+  2. _What protects the live site from runaway free-tier usage after release?_
+     Daily per-user message limits (`25` guest, `100` user), DB rate limits on auth and Table mode, and the `500k`/day `llm_daily_usage` global cap keep free-tier costs at `₹0` while switching users cleanly to Quick Order.
