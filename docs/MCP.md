@@ -212,3 +212,12 @@ All errors return `isError: true` with `{ code, message, details, how_to_fix }`.
 - **Output:** `{ order_id, status, cancelled_at, events }`
 - **Errors:** `ORDER_NOT_FOUND`, `CANNOT_CANCEL`
 - **Example:** `{ "order_id": "<uuid>" }`
+
+---
+
+## Web App Integration & Schema Notes (v1.0.0)
+
+- **Server version:** `1.0.0` (published in MCP `initialize` `serverInfo`).
+- **Genie self-call (`gi_` internal token):** The `/genie` assistant talks to `/mcp` through `@ai-sdk/mcp` using a short-lived (`300s`) HMAC-signed internal Bearer token (`gi_`) scoped strictly to `/mcp`.
+- **Portable schemas (no nullable arrays):** Every tool's `inputSchema` and `outputSchema` avoids `["type", "null"]` type arrays (using optional fields instead) so Gemini function declarations and MCP Inspector v2.20 load all 12 tools with zero schema warnings.
+- **Boundary between `/mcp` and local Genie tools:** External MCP clients see strictly the 12 core SafeTable tools above. Assistant-specific helpers (`recall_usual`, `get_suggestions`, `start_table`, `table_status`) run locally inside the Genie server turn while still calling the exact same `src/server/services/*` functions.
