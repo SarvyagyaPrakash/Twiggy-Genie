@@ -1,6 +1,12 @@
 {
   "name": "twiggy-genie",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "SafeTable food ordering app, MCP server, and guardrailed AI Genie assistant.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SarvyagyaPrakash/Twiggy-Genie.git"
+  },
   "private": true,
   "scripts": {
     "dev": "next dev",
