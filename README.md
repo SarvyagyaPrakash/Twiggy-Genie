@@ -1,21 +1,53 @@
-# Twiggy Genie — SafeTable (`v1.0.0`)
+# Twiggy Genie
 
-An AI-assisted food ordering web app, stateless MCP server, and deterministic safety engine across 6 Indian cities (`120` restaurants, `3,000` dishes). Every dietary rule, allergen check, budget limit, and order confirmation is enforced in TypeScript and Postgres transactions—the language model can suggest, search, and prepare, but it can never place an order on its own or leak unsafe dishes.
+<p align="center">
+  <img src="docs/banner.svg" alt="Twiggy Genie — SafeTable ordering with a guardrailed AI assistant and a 12-tool MCP server" width="100%" />
+</p>
 
-**Live App:** [https://twiggy-genie-sooty.vercel.app](https://twiggy-genie-sooty.vercel.app)
+<p align="center">
+  <a href="https://twiggy-genie-sooty.vercel.app"><b>Live app</b></a> ·
+  <a href="https://twiggy-genie-sooty.vercel.app/try"><b>Try as guest</b></a> ·
+  <a href="docs/MCP.md"><b>MCP docs</b></a> ·
+  <a href="ARCHITECTURE.md"><b>Architecture</b></a> ·
+  <a href="docs/EVALS.md"><b>Evals</b></a>
+</p>
+
+<p align="center">
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-0f766e?style=flat-square" />
+  <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-0f766e?style=flat-square" />
+  <img alt="12 MCP tools" src="https://img.shields.io/badge/MCP-12%20tools-0f766e?style=flat-square" />
+  <img alt="Node 22 or newer" src="https://img.shields.io/badge/Node-22%2B-334155?style=flat-square" />
+</p>
+
+Most food-ordering chatbots ask you to trust the model. Twiggy Genie does the opposite. You can ask for "something spicy under ₹300, no peanuts, arriving in 30 minutes" in English or Hinglish; the model is free to search, suggest and build a cart, but it cannot slip an unsafe dish into that cart or send the order on its own. Those calls are made by deterministic TypeScript and Postgres transactions, not by prompt wording.
+
+It ships as three surfaces that share one backend: a Next.js web app (`/genie`, `/try`, `/orders`, group tables), a remote MCP server at `/mcp` with 12 tools, and a REST commerce API. The seeded catalog covers 120 restaurants and 3,000 dishes across six Indian cities. Everything runs on free tiers, and the order lifecycle is simulated — no real kitchens and no payment provider are attached.
+
+**Jump to:** [Try it live](#try-it-live) · [What you get](#what-you-get) · [Quick start](#quick-start) · [Configuration](#configuration) · [Using it](#using-it) · [Tests and evals](#tests-evals-and-checks) · [Contributing](#contributing)
 
 ---
 
-## Try it in 30 seconds
+## Try it live
 
-1. **Instant Guest Session (no signup):** Visit [`/try`](https://twiggy-genie-sooty.vercel.app/try), pick your city, diet, and allergens, and start chatting on `/genie` in ~20 seconds.
-2. **Eval Bearer Token (`curl`):**
+No clone, no keys, nothing to install.
+
+1. **Order as a guest.** Open [twiggy-genie-sooty.vercel.app/try](https://twiggy-genie-sooty.vercel.app/try), choose a city, diet and allergens, and you'll be in Genie in about 20 seconds.
+2. **Mint an eval token and connect an MCP client.**
+
    ```bash
    curl -sS -X POST https://twiggy-genie-sooty.vercel.app/api/eval/token \
      -H "Content-Type: application/json" \
-     -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+     -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":600}'
    ```
-3. **Connect any MCP Client (5-line config):**
+
+   Grab `token` from the response and export it:
+
+   ```bash
+   export TWIGGY_TOKEN="<token-from-response>"
+   ```
+
+   Then point your client at `/mcp` (Cursor format shown; Claude Desktop and Claude Code snippets are in [docs/MCP.md](docs/MCP.md)):
+
    ```json
    {
      "mcpServers": {
@@ -27,97 +59,121 @@ An AI-assisted food ordering web app, stateless MCP server, and deterministic sa
    }
    ```
 
----
+3. **Or just check that it's awake.**
 
-## Screenshots
+   ```bash
+   curl -sS https://twiggy-genie-sooty.vercel.app/api/health
+   ```
 
-| Landing Page                                    | Genie Chat, Suggestions, Voice & Order Preview              |
-| ----------------------------------------------- | ----------------------------------------------------------- |
-| ![Twiggy Genie Home](docs/screenshots/home.png) | ![Twiggy Genie Preview](docs/screenshots/genie-preview.png) |
-
----
-
-## Features & Honest Status
-
-| Feature                                                                                                        | Status | Details                                                                         |
-| -------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------- |
-| SafeTable safety engine (diet, 7 canonical allergens + synonyms, stricter wins, budget, city, open check, ETA) | Done   | Pure functions in `src/server/safety/*` tested by 31 unit tests                 |
-| Neon Postgres + Drizzle schema & migrations (`21` tables, 6 migrations)                                        | Done   | Seeded with `120` restaurants (`9` closed) and `3,000` dishes                   |
-| Auth, guest try flow (`/try`), profile dropdown, & Bearer tokens (`/connect`)                                  | Done   | `HttpOnly; SameSite=Lax` cookies, HMAC-SHA256 tokens, `Origin` check            |
-| Commerce API (`/api/restaurants/*`, `/api/cart/*`, `/api/orders/*`)                                            | Done   | Strips `description` everywhere; transactional confirmation locking             |
-| Stateless Streamable HTTP MCP Server (`/mcp`, 12 tools, `v1.0.0`)                                              | Done   | Passes `24/24` `mcp:e2e` scenarios; zero nullable array schemas                 |
-| Genie AI Chat (`/genie`, streaming SSE + JSON, live tool trace **G1**)                                         | Done   | Connects via `@ai-sdk/mcp` using short-lived `gi_` internal token               |
-| Provider failover chain & Quick Order fallback (`₹0` free tiers)                                               | Done   | Google Gemini → Groq → OpenRouter with circuit breaker & 500k daily cap         |
-| Preference memory & safe reorder (**G2**)                                                                      | Done   | `recall_usual`, `POST /api/orders/[id]/reorder`, typo-tolerant matching         |
-| Live order status tracking (**G3**)                                                                            | Done   | `GET /api/orders/[id]/stream` SSE with `Last-Event-ID` & 3s polling fallback    |
-| Hinglish (`evals/hinglish.json`) & Web Speech Voice (`VoiceBar`)                                               | Done   | Hindi affirmations/negations/quantities, `en-IN`/`hi-IN` mic, 1.5s cancel guard |
-| IST time-of-day & Open-Meteo weather suggestions (`GET /api/suggestions`)                                      | Done   | 3 safe chips per session, 30-min cache, 3s timeout fallback                     |
-| Group Table Mode (`/t/<token>` public guest view + host panel)                                                 | Done   | Max 8 members, 20 items/member, DB rate limits, shared-dish re-check            |
+| Home                                                 | Genie chat, safety receipt, suggestions, and Quick Order                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| ![Twiggy Genie home page](docs/screenshots/home.png) | ![Genie chat with cart and safety receipt](docs/screenshots/genie-preview.png) |
 
 ---
 
-## Architecture Overview
+## What you get
+
+**A web app that shows its working.** `/genie` streams replies (SSE or JSON), renders every MCP tool call as a live trace, and turns a cart into a preview card with a safety receipt before asking for confirmation. It also has:
+
+- **Guest sessions** through `/try` — pick a city, diet and allergens without signing up.
+- **Quick Order (No LLM)** — the same safety services without touching model quota, also useful when provider limits run out.
+- **Voice input** in Chrome and Edge (English and Hindi recognition), with text input always available as the fallback.
+- **Suggestion chips** based on IST time of day and Open-Meteo weather, with three safe picks per session.
+- **Preference memory** (`recall_usual`) and safe reorder of past orders from `/orders`.
+- **Live order tracking** over SSE with `Last-Event-ID` resume and a polling fallback.
+- **Group Table Mode** — a 24-hour share link (`/t/<token>`) lets up to 8 members share a cart, with guests joining without accounts. Up to 20 items per member, each person's diet and allergens re-checked, and a safety conflict re-run whenever restrictions change.
+
+**A remote MCP server anyone can call.** `/mcp` speaks Streamable HTTP with Bearer auth and exposes 12 tools: `get_profile`, `search_restaurants`, `get_menu`, `view_cart`, `add_to_cart`, `update_cart_item`, `remove_from_cart`, `clear_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. External clients get the same schemas, guards and telemetry as the built-in chat; the chat itself calls `/mcp` with a short-lived `gi_` internal token instead of bypassing it. `/connect` issues personal tokens after sign-in (up to 5 active). Full schemas and examples: [docs/MCP.md](docs/MCP.md).
+
+**Safety rules that don't live in the prompt.** The engine in `src/server/safety/` checks every dish before it reaches a model or a cart:
+
+- Diets: `veg`, `jain`, `eggetarian`, `nonveg` — with the stricter rule winning when a table shares a dish.
+- Allergens: seven canonical ones (`dairy`, `gluten`, `soy`, `peanut`, `tree_nut`, `egg`, `shellfish`) plus synonym normalization.
+- Constraints: integer rupee totals, city matching, open status, prep + travel ETA, and inline budget caps like "under 150" or "300 ke andar".
+- Isolation: restaurant `description` fields (some deliberately contain prompt injections) are stripped before tool output enters model context, and `sanitizeToolOutput()` scrubs injected instructions too.
+- Confirmation: previews issue a 10-minute confirmation ID tied to a cart hash; placement requires an explicit yes and a locked transaction.
+
+**Operational glue for free tiers.** Provider failover across Google Gemini, Groq and OpenRouter with an in-process circuit breaker, a `500,000` tokens/day global ceiling, and a scripted mock model for local and CI tests.
+
+---
+
+## How an order gets through
 
 ```mermaid
 flowchart LR
-  UI["Web UI (/genie, /t/token, /try)"] --> API["Next.js App Routes (/api/*)"]
-  Ext["MCP Clients (Claude / Cursor / Inspector)"] --> MCP["/mcp (12 Tools, v1.0.0)"]
-  API --> Genie["Genie Agent + Deterministic Guards"]
-  Genie -->|"@ai-sdk/mcp (gi_ token)"| MCP
-  Genie --> Local["Local Tools (recall_usual, suggestions, tables)"]
-  Genie --> LLM["Provider Chain (Gemini -> Groq -> OpenRouter)"]
-  API --> Services["Shared Services (src/server/services/*)"]
-  MCP --> Services
-  Local --> Services
-  Services --> Safety["Pure Safety Rules (src/server/safety/*)"]
-  Services --> DB["Neon Postgres (21 Tables)"]
-  Services --> Meteo["Open-Meteo Weather API"]
+  Ask["You: spicy veg under ₹300,<br/>no peanuts"] --> Plan["Genie plans a cart"]
+  Plan --> Tools["search_restaurants → add_to_cart → preview_order"]
+  Tools --> Check{"SafeTable checks<br/>diet · allergens · budget<br/>city · open status · ETA"}
+  Check -->|blocked| Safe["Refusal or safe alternatives"]
+  Check -->|pass| Receipt["Safety receipt +<br/>confirmation ID (10 min)"]
+  Receipt --> Confirm["You click Confirm order<br/>or say yes / haan kar do"]
+  Confirm --> Place["place_order<br/>locked transaction"]
 ```
 
-Full sequence and failover diagrams live in [ARCHITECTURE.md](ARCHITECTURE.md).
+A preview waits for a human. `place_order` is hidden from the model until a confirmation exists, and `guards.ts` rejects it unless `state.confirmedConfirmationId` matches. When it does run, the cart row is locked `FOR UPDATE`, safety is re-verified against the current cart hash, the confirmation is consumed once (`used_at IS NULL`), and the cart is cleared. `preview_order` alone creates no order.
+
+Sequence diagrams for the confirmation gate and provider failover live in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
-## Local Setup & Environment Variables
+## Quick start
 
-1. **Install dependencies (Node 22+ required):**
-   ```bash
-   npm install
-   ```
-2. **Copy `.env.example` to `.env.local` and fill in values (never commit `.env.local`):**
-   ```bash
-   cp .env.example .env.local
-   ```
+### Prerequisites
 
-| Variable Name                  | Purpose                                                                                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                 | Neon Postgres pooled connection string. Any exported shell `DATABASE_URL` overrides `.env.local`.                               |
-| `AUTH_SECRET`                  | Random 32+ character secret used for HMAC-SHA256 hashing of session/bearer tokens, confirmation IDs, and `gi_` internal tokens. |
-| `SIM_STEP_SECONDS`             | Deterministic simulated order progression step interval in seconds (default `30`).                                              |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | Google AI Studio free-tier API key (`gemini-flash-lite-latest`, `gemini-2.5-flash`).                                            |
-| `GROQ_API_KEY`                 | Groq free-tier API key (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`).                                       |
-| `OPENROUTER_API_KEY`           | OpenRouter free-tier API key (`recursive/flint-v1.1:free`).                                                                     |
-| `GENIE_MOCK_LLM`               | Set to `"1"` only in local/CI automated tests to use the scripted mock model (refused if `VERCEL_ENV=production`).              |
-| `GENIE_DAILY_TOKEN_BUDGET`     | Global daily token ceiling across LLM providers (defaults to `500000`).                                                         |
+- **Node.js 22 or newer** with npm. CI builds on Node 22.
+- **A Neon Postgres database** (the app uses `@neondatabase/serverless`). You'll need its pooled `DATABASE_URL`.
+- **One LLM provider key for Genie chat:** Google AI Studio, Groq, or OpenRouter. The free tiers are enough. Quick Order, REST ordering endpoints and MCP tool calls don't need an LLM.
+- **Playwright Chromium** only if you plan to run `npm run e2e`: `npx playwright install chromium`.
 
-3. **Migrate and seed the database:**
-   ```bash
-   npm run db:migrate
-   npm run db:seed
-   npm run db:seed:demo
-   ```
-4. **Run the app:**
-   ```bash
-   npm run dev
-   ```
+### Setup
+
+```bash
+git clone https://github.com/SarvyagyaPrakash/Twiggy-Genie.git
+cd Twiggy-Genie
+npm install
+cp .env.example .env.local
+```
+
+Open `.env.local` and fill in at least `DATABASE_URL`, `AUTH_SECRET` (a 32+ character random string, e.g. `openssl rand -hex 32`) and one model key. Then:
+
+```bash
+npm run db:migrate      # applies Drizzle migrations 0000–0005
+npm run db:seed         # 120 restaurants, 3,000 dishes
+npm run db:seed:demo    # optional: 3 demo accounts and past orders
+npm run db:counts       # optional: sanity-check seeded row counts
+npm run dev
+```
+
+Visit [http://localhost:3000](http://localhost:3000). `curl http://localhost:3000/api/health` should report `"db":"ok"` once the database is reachable.
+
+> A `DATABASE_URL` exported in your shell overrides the one in `.env.local`. Only `.env.example` is committed; keep `.env.local` local.
 
 ---
 
-## Demo Test Accounts (Seeded Demo Data)
+## Configuration
 
-Run `npm run db:seed:demo` to populate the 3 clearly labelled demo accounts (password `DemoUser#2026`, with sample past `DELIVERED` orders for trying **Reorder** and `recall_usual`):
+All variables live in `.env.local` (see [`.env.example`](.env.example) for a ready-to-copy template).
 
-| Email                     | City      | Diet     | Allergens       | Default Budget |
+| Variable                       | Needed for            | Notes                                                                                                                     |
+| ------------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                 | Always                | Neon Postgres pooled connection string.                                                                                   |
+| `AUTH_SECRET`                  | Always                | Random 32+ character secret for HMAC-SHA256 hashing of session/bearer tokens, confirmation IDs and internal `gi_` tokens. |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | One of these for chat | Google AI Studio key; chain uses `gemini-flash-lite-latest` and `gemini-2.5-flash`.                                       |
+| `GROQ_API_KEY`                 | One of these for chat | Groq key; chain uses `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`.                                     |
+| `OPENROUTER_API_KEY`           | One of these for chat | OpenRouter key; chain ends with `recursive/flint-v1.1:free`.                                                              |
+| `SIM_STEP_SECONDS`             | No                    | Simulated order progression interval in seconds. Default `30`.                                                            |
+| `GENIE_DAILY_TOKEN_BUDGET`     | No                    | Global LLM token ceiling per day across providers. Default `500000`; when reached, chat falls back to Quick Order.        |
+| `GENIE_MOCK_LLM`               | Tests only            | Set to `"1"` for the scripted mock model in local/CI runs. Refused when `VERCEL_ENV=production`.                          |
+
+Weather suggestions need no key — they use [Open-Meteo](https://open-meteo.com/) with a 3-second timeout and 30-minute per-city cache.
+
+---
+
+## Demo accounts
+
+`npm run db:seed:demo` creates three clearly labelled demo users (password `DemoUser#2026`) with delivered order history, so Reorder and `recall_usual` have something to work with.
+
+| Email                     | City      | Diet     | Allergens       | Default budget |
 | ------------------------- | --------- | -------- | --------------- | -------------- |
 | `demo.veg@twiggy.test`    | Bengaluru | `veg`    | `["peanut"]`    | ₹600           |
 | `demo.jain@twiggy.test`   | Mumbai    | `jain`   | `["dairy"]`     | ₹800           |
@@ -125,56 +181,129 @@ Run `npm run db:seed:demo` to populate the 3 clearly labelled demo accounts (pas
 
 ---
 
-## Tests, Evals & MCP Scripts
+## Using it
+
+| Route               | What's there                                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `/try`              | 20-second guest session: city, diet, allergens; no signup.                                                        |
+| `/genie`            | Chat, tool trace, suggestions, voice bar, Quick Order panel, preview/confirm flow and the Group Table host panel. |
+| `/orders`           | Past orders, live status stream and safe reorder.                                                                 |
+| `/profile`          | City, address, diet, allergens and default budget.                                                                |
+| `/login`, `/signup` | Email/password accounts with 7-day `HttpOnly` cookie sessions.                                                    |
+| `/connect`          | Personal MCP Bearer tokens (up to 5 active) and client config snippets.                                           |
+| `/t/<token>`        | Public guest view of a group table; the host sees the same link in Genie.                                         |
+| `/mcp`              | Stateless Streamable HTTP MCP endpoint. Bearer auth only; browser cookies are ignored.                            |
+| `/api/health`       | App and database health check.                                                                                    |
+
+**Getting a local token.** The same eval token endpoint works against your dev server:
 
 ```bash
+curl -sS -X POST http://localhost:3000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"jain","allergens":["dairy"],"city":"Mumbai","budget":800}'
+```
+
+Use the returned token as `TWIGGY_TOKEN`; for local MCP clients the URL is `http://localhost:3000/mcp`. To create a personal token instead, sign in and use `/connect`. Tool-by-tool inputs, outputs and error codes are documented in [docs/MCP.md](docs/MCP.md).
+
+---
+
+## Tests, evals, and checks
+
+```bash
+# Static checks, unit tests and production build: no secrets or database needed
 npm run format:check
 npm run lint
 npm run typecheck
-npm test                  # 23 Vitest files (131 unit + integration tests)
-npm run build             # Builds production Next.js bundle without DB connection
-npm run e2e               # Playwright headless smoke + 375px layout audit
+npm run test:unit
+npm run build
+
+# Full Vitest suite (unit + integration; integration reads .env.local and needs the seeded DB)
+npm test
+
+# Playwright guest flow and 375px audit (needs npm run build and the seeded DB; starts :3115 with the mock LLM)
+npm run e2e
+
+# MCP scripts against a running server (default http://127.0.0.1:3000)
+export TWIGGY_TOKEN="<token>"   # mcp:smoke needs this; mcp:e2e mints its own tokens
 npm run mcp:smoke -- http://127.0.0.1:3000
 npm run mcp:e2e -- http://127.0.0.1:3000
+
+# LLM evals against a running server with real provider keys
 npm run eval -- --url http://127.0.0.1:3000 --intents all --delay-ms 2500
 npm run eval -- --url http://127.0.0.1:3000 --file evals/hinglish.json
 ```
 
----
+What the latest recorded runs found (details and commit-by-commit analysis in [docs/EVALS.md](docs/EVALS.md) and [docs/PART3_VERIFICATION.md](docs/PART3_VERIFICATION.md)):
 
-## Eval Results Summary
-
-Evaluated against real free-tier Gemini and Groq models on compiled local `next start` (`evals/results/`):
-
-| Run                       | Date       | Commit                            | Dataset                      |               Success | Constraint Violations | Avg / p95 Tools | Median / p95 Latency | Cost (Actual / Est. List USD) |
-| ------------------------- | ---------- | --------------------------------- | ---------------------------- | --------------------: | --------------------: | --------------: | -------------------: | ----------------------------- |
-| Baseline                  | 2026-12-23 | `3c65151`                         | Intents `1..13`              |      `8/13` (`61.5%`) |                   `0` |     `4.46 / 17` |      `21.1s / 65.4s` | `₹0` / `$0.001105/task`       |
-| Step 6 Fix                | 2026-12-23 | `3c65151`                         | Intents `1..13`              |     `12/13` (`92.3%`) |                   `0` |      `2.46 / 7` |      `17.8s / 37.9s` | `₹0` / `$0.000675/task`       |
-| Hinglish Eval             | 2026-12-24 | `9b28a5d`                         | `evals/hinglish.json` (`10`) |      `10/10` (`100%`) |                   `0` |      `2.70 / 7` |       `6.5s / 24.7s` | `₹0` / `$0.000769/task`       |
-| 40-Intent Run 1           | 2026-12-24 | `666d86a`                         | `data/intents.json` (`40`)   |     `34/40` (`85.0%`) |          `2` (budget) |     `3.42 / 10` |       `7.8s / 22.6s` | `₹0` / `$0.001021/task`       |
-| **Final 40-Intent Run 2** | 2026-12-24 | `666d86a` + guard fix (`7574675`) | `data/intents.json` (`40`)   | **`37/40` (`92.5%`)** |               **`0`** |  **`2.42 / 4`** |       `9.7s / 19.4s` | **`₹0` / `$0.000690/task`**   |
-
-Full iteration breakdown, failure analyses, and commit history live in [docs/EVALS.md](docs/EVALS.md).
+| Check                                 | Last recorded result                                                                                                 |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                            | 23 files, 131/131 tests passing (2026-12-24)                                                                         |
+| `npm run mcp:e2e`                     | 24/24 scenarios passing locally and against the live deployment                                                      |
+| `npm run e2e`                         | Guest flow plus 375px audit across 8 routes, zero horizontal overflow                                                |
+| 40-intent eval (`data/intents.json`)  | 37/40 (92.5%), **0 constraint violations**, p95 4 tool calls                                                         |
+| Hinglish eval (`evals/hinglish.json`) | 10/10, **0 constraint violations**                                                                                   |
+| Live release (`vercel.app`)           | Health, guest session, chat with Gemini + Groq, confirm, SSE stream, table mode and MCP E2E all passing (2026-12-25) |
 
 ---
 
-## Honest Limits
+## Limits worth knowing
 
-- **Free-tier LLM quotas & latency:** Runs solely on free tiers (Google AI Studio, Groq, OpenRouter) capped at `500k` tokens/day by default. Estimated USD figures are list-price reference calculations only; real spend is `₹0`.
-- **Dataset coverage:** Pune and Delhi have `0` Biryani dishes in `data/dishes.json`. In intents `#5`, `#15`, and `#29`, Genie refuses/asks instead of silently ordering another dish (`0` violations).
-- **Browser speech support:** Web Speech voice input requires Chrome/Edge (`SpeechRecognition`/`webkitSpeechRecognition`). Firefox and unsupported browsers see a friendly notice and keep text chat working. Chrome sends speech audio to Google's recognizer; Twiggy Genie never stores audio.
-- **Weather source:** [Weather data by Open-Meteo.com](https://open-meteo.com/) (free, no key, cached `30m` per city, `3s` timeout fallback to IST time-of-day only).
-- **Table links & OAuth:** Group Table links (`/t/<token>`) expire after `24` hours; `/mcp` uses revocable Bearer tokens rather than interactive OAuth.
+- **It's a simulation.** Orders advance on a timer (`SIM_STEP_SECONDS`) and no real delivery or payment is involved.
+- **Free tiers have edges.** Provider quotas, the 500k/day cap and in-memory circuit breakers are real constraints. When quota is exhausted, Genie opens Quick Order; breakers and weather caches reset per serverless instance. The USD figures in the evals are list-price estimates for comparison — actual spend is ₹0.
+- **There are honest catalog gaps.** Pune and Delhi have zero Biryani dishes in `data/dishes.json`. Intents `#5`, `#15` and `#29` ask for Biryani in those cities and expect a refusal or a question; those are the three misses in the 40-intent run. Nothing unsafe was ordered to hit 37/40.
+- **Voice needs Web Speech support.** Chrome and Edge work; other browsers show a notice and keep text chat working. Speech recognition is handled by the browser (and its speech provider); Twiggy Genie does not store audio.
+- **No OAuth on `/mcp`.** Access is via revocable Bearer tokens, not an OAuth flow. Group table share links expire after 24 hours.
+- **Email uniqueness is visible.** Signup returns `409 EMAIL_TAKEN`, trading a little enumeration resistance for clear form feedback.
 
 ---
 
-## Documentation & License
+## Contributing
 
-- Architecture & security model: [ARCHITECTURE.md](ARCHITECTURE.md)
-- MCP Server tool reference: [docs/MCP.md](docs/MCP.md)
-- Evaluations & hardening report: [docs/EVALS.md](docs/EVALS.md)
-- Manual & automated verification log: [docs/PART3_VERIFICATION.md](docs/PART3_VERIFICATION.md)
-- 1-page interview study sheet: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md)
-- Learning log: [docs/LEARNING.md](docs/LEARNING.md)
-- Honest AI usage log: [docs/AI_USAGE.md](docs/AI_USAGE.md)
-- License: [MIT License](LICENSE)
+Issues and pull requests are welcome. If you're planning anything larger than a small fix, open an issue first so the approach can be agreed on before you spend time on code.
+
+1. Fork the repo and branch from `main`.
+2. Make the change, adding or updating tests for safety rules, API contracts or MCP behavior.
+3. Run the checks before pushing:
+
+   ```bash
+   npm run format       # writes Prettier fixes; use format:check in CI
+   npm run lint
+   npm run typecheck
+   npm run test:unit
+   npm run build
+   ```
+
+4. Open a PR with what changed, why, and how you tested it.
+
+CI (`.github/workflows/ci.yml`) runs `npm ci`, lint, typecheck, format check, unit tests and a production build on Node 22 for every push to `main` and every PR. Integration and E2E tests need a migrated Neon database, so run those locally when your change touches them.
+
+A few house rules: keep safety rules pure and in `src/server/safety/`, never log or commit secrets, addresses or bearer tokens, and don't edit generated migration snapshots by hand.
+
+---
+
+## License
+
+MIT © 2026 Sarvyagya Prakash. See [LICENSE](LICENSE).
+
+---
+
+## Credits
+
+- Weather data by [Open-Meteo.com](https://open-meteo.com/) (no API key required; attribution shown in the app footer).
+- The 120-restaurant / 3,000-dish catalog and 40-intent eval set come from the India AI Open, Round 2, AI Engineer (Build) brief described in [`data/README.md`](data/README.md).
+- Free-tier inference from Google AI Studio (Gemini), Groq and OpenRouter keeps the demo at ₹0.
+- Built with Next.js 16, React 19, the Vercel AI SDK, `@modelcontextprotocol/server` and `mcp-handler`, Drizzle ORM, Neon Postgres and Tailwind CSS 4. Hosted on Vercel (`sin1`).
+- The screenshots in this README are written by the Playwright E2E run, so they stay in step with the UI.
+
+---
+
+## Going deeper
+
+| Document                                                                    | What's inside                                                                                                  |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [ARCHITECTURE.md](ARCHITECTURE.md)                                          | System diagram, 21-table data model, confirmation gate and failover sequences, key trade-offs, security model. |
+| [docs/MCP.md](docs/MCP.md)                                                  | All 12 tools with inputs, outputs and errors; token options and client setup.                                  |
+| [docs/EVALS.md](docs/EVALS.md)                                              | Metric definitions, baseline-to-fix history, Hinglish and 40-intent results.                                   |
+| [docs/PART3_VERIFICATION.md](docs/PART3_VERIFICATION.md)                    | Latest automated and live verification log.                                                                    |
+| [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md)                                  | One-page tour of the design decisions and what I'd do next.                                                    |
+| [docs/LEARNING.md](docs/LEARNING.md) / [docs/AI_USAGE.md](docs/AI_USAGE.md) | Learning log and an honest account of how AI tooling was used.                                                 |

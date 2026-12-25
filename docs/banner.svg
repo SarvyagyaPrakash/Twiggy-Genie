@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 330" width="1200" height="330" role="img" aria-labelledby="banner-title banner-desc">
+  <title id="banner-title">Twiggy Genie — SafeTable ordering with a guardrailed AI assistant and a 12-tool MCP server</title>
+  <desc id="banner-desc">Twiggy Genie wordmark beside an illustrated plate with rising steam and a teal safety-check badge.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1fbf7"/>
+      <stop offset="0.55" stop-color="#fffdf9"/>
+      <stop offset="1" stop-color="#ecf9f4"/>
+    </linearGradient>
+
+    <radialGradient id="tealGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#99f6e4" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#99f6e4" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="amberGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fde68a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#fde68a" stop-opacity="0"/>
+    </radialGradient>
+
+    <filter id="plateShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#0f172a" flood-opacity="0.14"/>
+    </filter>
+
+    <clipPath id="frame">
+      <rect width="1200" height="330" rx="28"/>
+    </clipPath>
+  </defs>
+
+  <style><![CDATA[
+    text {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    }
+    .blob {
+      transform-box: fill-box;
+      transform-origin: center;
+      will-change: transform;
+    }
+    .b1 { animation: drift-a 16s ease-in-out infinite alternate; }
+    .b2 { animation: drift-b 21s ease-in-out infinite alternate; }
+    .b3 { animation: drift-a 26s ease-in-out infinite alternate-reverse; }
+
+    .orbit {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: spin 70s linear infinite;
+    }
+
+    .steam {
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: rise 4.8s ease-in-out infinite;
+    }
+    .steam.s2 { animation-delay: 1.5s; }
+    .steam.s3 { animation-delay: 2.8s; }
+
+    .pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulse 3.6s ease-out infinite;
+    }
+
+    @keyframes drift-a {
+      from { transform: translate(0, 0) scale(1); }
+      to   { transform: translate(30px, -16px) scale(1.06); }
+    }
+    @keyframes drift-b {
+      from { transform: translate(0, 0) scale(1); }
+      to   { transform: translate(-24px, -20px) scale(1.08); }
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes rise {
+      0%   { opacity: 0; transform: translateY(14px); }
+      22%  { opacity: 0.85; }
+      68%  { opacity: 0.4; }
+      100% { opacity: 0; transform: translateY(-26px); }
+    }
+    @keyframes pulse {
+      0%        { opacity: 0.55; transform: scale(1); }
+      70%, 100% { opacity: 0; transform: scale(1.7); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .b1, .b2, .b3, .orbit, .pulse { animation: none; }
+      .steam { animation: none; opacity: 0.5; }
+      .pulse { opacity: 0; }
+    }
+  ]]></style>
+
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="330" rx="28" fill="url(#bg)"/>
+
+    <circle class="blob b1" cx="1085" cy="30" r="210" fill="url(#tealGlow)"/>
+    <circle class="blob b2" cx="55" cy="340" r="220" fill="url(#amberGlow)"/>
+    <circle class="blob b3" cx="720" cy="330" r="150" fill="url(#tealGlow)" opacity="0.7"/>
+
+    <circle cx="1112" cy="98" r="5" fill="#0f766e" opacity="0.16"/>
+    <circle cx="860" cy="52" r="3.5" fill="#f59e0b" opacity="0.55"/>
+    <circle cx="1135" cy="286" r="4" fill="#10b981" opacity="0.3"/>
+
+    <circle class="orbit" cx="980" cy="178" r="134" fill="none" stroke="#9fe3d6" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 13" opacity="0.85"/>
+
+    <g filter="url(#plateShadow)">
+      <circle cx="980" cy="178" r="96" fill="#ffffff" stroke="#cfe7e0" stroke-width="2"/>
+      <circle cx="980" cy="178" r="77" fill="#f5fbf9" stroke="#e0f0eb" stroke-width="1.5"/>
+
+      <circle cx="962" cy="170" r="29" fill="#34d399"/>
+      <ellipse cx="952" cy="159" rx="9" ry="5" fill="#ffffff" opacity="0.3" transform="rotate(-25 952 159)"/>
+      <circle cx="971" cy="180" r="2.8" fill="#ffffff" opacity="0.28"/>
+      <circle cx="958" cy="179" r="2" fill="#ffffff" opacity="0.28"/>
+
+      <circle cx="1012" cy="156" r="19" fill="#fbbf24"/>
+      <circle cx="1006" cy="150" r="4" fill="#ffffff" opacity="0.36"/>
+
+      <circle cx="1015" cy="200" r="19" fill="#fb7185"/>
+      <circle cx="1009" cy="194" r="4" fill="#ffffff" opacity="0.36"/>
+
+      <path d="M946 112 C934 96 956 86 944 66" class="steam" fill="none" stroke="#7ac9bd" stroke-width="5" stroke-linecap="round"/>
+      <path class="steam s2" d="M982 104 C970 86 992 76 980 54" fill="none" stroke="#7ac9bd" stroke-width="5" stroke-linecap="round"/>
+      <path class="steam s3" d="M1017 112 C1005 96 1027 86 1015 66" fill="none" stroke="#7ac9bd" stroke-width="5" stroke-linecap="round"/>
+    </g>
+
+    <circle class="pulse" cx="1054" cy="244" r="26" fill="none" stroke="#0f766e" stroke-width="3"/>
+    <circle cx="1054" cy="244" r="26" fill="#0f766e" stroke="#ffffff" stroke-width="4"/>
+    <path d="M1042 244 l8.5 9 l16 -18" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <text x="64" y="86" font-size="13" font-weight="700" letter-spacing="3" fill="#0f766e">SAFETABLE COMMERCE · V1.0.0</text>
+
+    <text x="62" y="158" font-size="66" font-weight="800" letter-spacing="-2" fill="#0f172a">Twiggy <tspan fill="#0f766e">Genie</tspan></text>
+
+    <text x="64" y="201" font-size="19" fill="#334155">Ask for dinner like you'd say it out loud — veg, under ₹300, no peanuts.</text>
+    <text x="64" y="230" font-size="19" fill="#64748b">Twiggy checks every rule in <tspan fill="#0f766e" font-weight="600">code</tspan>, then waits for your explicit yes.</text>
+
+    <g>
+      <rect x="64" y="256" width="286" height="38" rx="19" fill="#ffffff" fill-opacity="0.86" stroke="#d3e8e1" stroke-width="1.5"/>
+      <circle cx="86" cy="275" r="4" fill="#10b981"/>
+      <text x="100" y="280" font-size="13.5" font-weight="600" fill="#334155">120 restaurants · 3,000 dishes</text>
+    </g>
+    <g>
+      <rect x="364" y="256" width="190" height="38" rx="19" fill="#ffffff" fill-opacity="0.86" stroke="#d3e8e1" stroke-width="1.5"/>
+      <circle cx="386" cy="275" r="4" fill="#0f766e"/>
+      <text x="400" y="280" font-size="13.5" font-weight="600" fill="#334155">12-tool MCP server</text>
+    </g>
+  </g>
+</svg>
