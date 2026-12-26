@@ -679,3 +679,12 @@
 - **How I can check it:** Run `npm run db:seed:demo -- --dry-run` or log into `https://twiggy-genie-sooty.vercel.app` as `demo.veg@twiggy.test` and ask Genie `"my usual"`.
 - **1 question a judge might ask:** _Why does `seed-demo.ts` require `AUTH_SECRET` when seeding past orders?_
   Because every row in `confirmations` stores `token_hash` and `cart_hash` computed with `hashWithAuthSecret()` (HMAC-SHA256 using `AUTH_SECRET`), so even historical seeded confirmations match the production schema's security format without storing raw tokens.
+
+## Final Fix Round STEP 10 — Plain-language docs, feature status, and release notes
+
+- **What:** Rewrote `docs/WALKTHROUGH.md` and the top of `README.md` in plain words (60-second explanation, 3-sentence version, everyday receipt comparison for `confirmation_id`, and a 510-character 3-line submission draft). Updated `README.md` and `ARCHITECTURE.md` with the token diet (`6,879 → 5,589`, `1,397` avg), `503 GENIE_BUSY`, cart-write `OVER_LIMIT` guard, `/api/try` DB rate limit, `GENIE_MOCK_LLM` refusal rule, guest table `Origin` check, Whisper test status (mock + live `401`/`400`; live browser mic/Safari MP4 untested by automation), data-limited intents (`#5`, `#15`, `#29`), and the `v1.1.0` release note (noting post-fix full 40-intent live eval is pending).
+- **Why:** Judging and interviews require clear, honest documentation where every claim matches verified files and test runs.
+- **How it works:** All numbers in `README.md`, `ARCHITECTURE.md`, `docs/EVALS.md`, and `docs/WALKTHROUGH.md` match observed tool outputs without inventing post-fix 40-intent numbers.
+- **How I can check it:** Read `README.md`, `ARCHITECTURE.md`, and `docs/WALKTHROUGH.md`, and run `npm run format:check && npm run lint && npm run typecheck && npm run test:unit`.
+- **1 question a judge might ask:** _How would you explain `confirmation_id` to a non-technical user?_
+  It is a one-time paper receipt stamped with the exact cart and allergy check you saw on screen — if you change anything in the cart or your profile, the old receipt stops working.

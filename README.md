@@ -21,6 +21,10 @@
 
 Most food-ordering chatbots ask you to trust the AI. Twiggy Genie does the opposite: the AI can search and suggest food, but plain TypeScript and Postgres transactions check every diet, allergen, and budget rule and lock every order behind a one-time confirmation receipt before anything is placed.
 
+- **What it is (60 seconds):** A food-ordering web app (`/genie`), 12-tool MCP server (`/mcp`), and REST API (`/api/*`) across 6 Indian cities (120 restaurants, 3,000 dishes).
+- **The one safety idea:** The AI never decides what is safe and never places an order on its own — server code enforces diets, 7 allergens, per-write budget/ETA limits, and a one-time `confirmation_id` (like a **one-time paper receipt that only works for the exact cart you were shown**).
+- **How a food order flows:** Ask in English, Hinglish, or voice → Genie calls `/mcp` to search safe dishes, blocks any over-limit cart write, and shows a preview card → you click **Confirm order** or reply `"yes"` / `"haan kar do"` to place it.
+
 **In 3 sentences:** Ask for "something spicy under ₹300, no peanuts, arriving in 30 minutes" in English, Hinglish, or voice across 6 Indian cities (120 restaurants, 3,000 dishes). The chat app calls our own 12-tool MCP server over HTTP and issues a one-time `confirmation_id`—like a stamped paper receipt tied to your exact basket—so nothing can be ordered until you say yes. It runs on free-tier Gemini, Groq, and OpenRouter models with a zero-LLM Quick Order backup, live SSE tracking, weather picks, and Group Table links (order progress is simulated, with no real kitchens or payments).
 
 **Jump to:** [Try it live](#try-it-live) · [What you get](#what-you-get) · [Quick start](#quick-start) · [Configuration](#configuration) · [Using it](#using-it) · [Tests and evals](#tests-evals-and-checks) · [Contributing](#contributing)
@@ -245,14 +249,33 @@ npm run eval -- --url http://127.0.0.1:3000 --file evals/hinglish.json
 
 What the latest recorded runs found (details and commit-by-commit analysis in [docs/EVALS.md](docs/EVALS.md) and [docs/PART3_VERIFICATION.md](docs/PART3_VERIFICATION.md)):
 
-| Check                                 | Last recorded result                                                                                                 |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `npm test`                            | 23 files, 131/131 tests passing (2026-12-24)                                                                         |
-| `npm run mcp:e2e`                     | 24/24 scenarios passing locally and against the live deployment                                                      |
-| `npm run e2e`                         | Guest flow plus 375px audit across 8 routes, zero horizontal overflow                                                |
-| 40-intent eval (`data/intents.json`)  | 37/40 (92.5%), **0 constraint violations**, p95 4 tool calls                                                         |
-| Hinglish eval (`evals/hinglish.json`) | 10/10, **0 constraint violations**                                                                                   |
-| Live release (`vercel.app`)           | Health, guest session, chat with Gemini + Groq, confirm, SSE stream, table mode and MCP E2E all passing (2026-12-25) |
+| Check                                 | Last recorded result                                                                                                                                                          |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                            | 24 files, 145/145 tests passing (2026-12-26)                                                                                                                                  |
+| `npm run mcp:e2e`                     | 24/24 scenarios passing locally and against `https://twiggy-genie-sooty.vercel.app` (2026-12-26)                                                                              |
+| `npm run e2e`                         | Guest flow plus 375px audit across 8 routes, zero horizontal overflow                                                                                                         |
+| Token diet (`token-breakdown.ts`)     | `6,879 → 5,589` total prompt tokens (`1,720 → 1,397` avg, `1,749` max) on a 4-step mock order; `MAX_TOOL_CALLS_PER_TURN = 8`                                                  |
+| 40-intent eval (`data/intents.json`)  | Step 12 local run: 37/40 (92.5%), **0 violations** (`#5`, `#15`, `#29` `data_limited`). Post-fix live 40-intent re-run **pending** manual execution (`--dry-run` verified)    |
+| Hinglish eval (`evals/hinglish.json`) | 10/10, **0 constraint violations**                                                                                                                                            |
+| Live release (`vercel.app`)           | Health, guest session + Confirm, `"my usual"` + `DELIVERED` demo history, table `Origin` check, `/api/voice/transcribe` `401`/`400`, and MCP E2E `24/24` passing (2026-12-26) |
+
+### Feature status
+
+| Feature                                   | Status & Notes                                                                                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Token diet & `503 GENIE_BUSY`             | Active (`scripts/token-breakdown.ts`: `1,397` avg prompt tokens/step; TPM pre-skipping; `503 GENIE_BUSY` opens Quick Order)                       |
+| Budget & ETA cart-write guard             | Active (`extractTurnLimits` + `checkProjectedCartLimits` blocks `OVER_LIMIT` with up to 3 alternatives before `add_to_cart`/`update_cart_item`)   |
+| Mid-preview edit fast-paths               | Active (vague-opening skips non-empty carts, pending previews, and edit/quantity words; `"yes but make it three"` clears preview and calls model) |
+| Guest `/api/try` DB rate limit            | Active (`20`/hr per salted IP hash, `300`/hr global in `login_attempts`; `/api/eval/token` unaffected)                                            |
+| Mock LLM refusal rule                     | Active (`GENIE_MOCK_LLM` refused whenever `VERCEL`, `VERCEL_ENV`, or `NODE_ENV=production` without `E2E_LOCAL_HARNESS=1`)                         |
+| Guest table `Origin` check                | Active (`assertOriginForCookieWrite` on `/api/t/[token]/join` and `/items` `POST`/`PATCH`/`DELETE`; foreign/missing `Origin` returns `403`)       |
+| Groq Whisper STT + fallback               | Tested with mock transcriber (unit + integration) and live `401`/`400` checks; live browser mic / Safari MP4 untested by automation               |
+| Data-limited intents (`#5`, `#15`, `#29`) | Verified `0` Biryani dishes in Pune and Delhi in `data/dishes.json`; classified as `data_limited` in `scripts/eval.ts`                            |
+
+### Releases
+
+- **`v1.0.0`** — Initial Part 3 live release on Vercel (`2026-12-25`).
+- **`v1.1.0`** — Part 3 audit-fix release: token diet, `503 GENIE_BUSY`, cart-write budget/ETA guard, fast-path edit fixes, `/api/try` rate limit, mock refusal, guest table `Origin` checks, and seeded demo `DELIVERED` history (`2026-12-26`).
 
 ---
 

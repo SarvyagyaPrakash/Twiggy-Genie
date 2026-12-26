@@ -97,12 +97,13 @@ flowchart LR
   Turn["runGenieTurn()"] --> Mock{"GENIE_MOCK_LLM=1?"}
   Mock -->|Yes (non-prod only)| Script["Scripted Mock Model"]
   Mock -->|No| Chain["Provider Chain<br/>1. google/gemini-flash-lite-latest<br/>2. groq/openai/gpt-oss-120b<br/>3. groq/qwen/qwen3.8-27b<br/>4. groq/openai/gpt-oss-20b<br/>5. google/gemini-2.5-flash<br/>6. openrouter/recursive/flint-v1.1:free"]
-  Chain --> Circuit{"Circuit open?<br/>(429/5xx cooldown)"}
-  Circuit -->|Open| Next["Try next provider"]
-  Circuit -->|Closed| Call["generateText(temp=0, steps<=8)"]
+  Chain --> Circuit{"Circuit open /<br/>prompt > TPM?"}
+  Circuit -->|Open or oversized| Next["Try next provider"]
+  Circuit -->|Closed| Call["generateText(temp=0, steps<=8, tools<=8)"]
   Call -->|Success| Log["Record tokens in llm_runs & llm_daily_usage"]
-  Call -->|429/5xx/timeout| Trip["Open circuit (Retry-After or 60s)"] --> Next
-  Next -->|All tripped / daily cap hit| Banner["429 QUOTA_EXHAUSTED -> Open Quick Order (No LLM)"]
+  Call -->|413 oversized| Next
+  Call -->|429/5xx/timeout| Trip["Open circuit (Retry-After or 60s/20s)"] --> Next
+  Next -->|All tripped / daily cap hit| Banner["503 GENIE_BUSY / 429 QUOTA_EXHAUSTED -> Open Quick Order"]
 ```
 
 ---
@@ -111,14 +112,14 @@ flowchart LR
 
 - **Own `/mcp` endpoint with `gi_` internal token vs. direct function calls:**  
   Genie calls `/mcp` over HTTP via `@ai-sdk/mcp` using a `300s` HMAC-signed internal Bearer token (`gi_`, accepted only by `/mcp`, rejected by browser/REST routes). This costs one internal HTTP hop per tool call, but guarantees external MCP clients and the first-party chat assistant execute the exact same `/mcp` auth, Zod contracts, and telemetry path.
-- **State-aware tool pruning (`4` Turn-1 tools vs. all `11+`):**  
-  Exposing every MCP + local tool upfront inflated Turn-1 prompts to ~14k tokens and caused redundant `view_cart` loops. Exposing only `search_restaurants`, `get_menu`, `add_to_cart`, and `preview_order` when the cart is empty—and unlocking cart-edit, order-status, `place_order`, `recall_usual`, `get_suggestions`, and `table_*` tools only when needed—cut Turn-1 prompt tokens by **46%** and p95 tools from **17 → 4**.
-- **Deterministic fast paths & inline budget cap extraction:**  
-  Vague greetings (`"something nice"`), empty-cart edits (`"ek aur add kar do"`), plain confirmations (`"yes"`, `"haan kar do"`), plain cancellations (`"no"`, `"nahi rehne do"`), and inline budget caps (`extractMaxBudgetCap`: `"under 150"`, `"300 ke andar"`) execute in TypeScript (`₹0`, `0` model tokens) instead of relying on prompt wording.
-- **Free-tier provider failover & global kill switch:**  
-  A circuit breaker in `src/server/llm/circuit.ts` avoids retrying rate-limited free-tier models, while `llm_daily_usage` enforces a `500,000` token/day global cap (bypassed only when `GENIE_MOCK_LLM=1` in non-production tests) and opens **Quick Order (No LLM)** cleanly when exhausted.
-- **Group Table isolation & cookie auth:**  
-  Table share links (`/t/<token>`) use 32-byte random tokens stored hashed with a 24h TTL. Guests authenticate per table via an `HttpOnly; SameSite=Lax` cookie, can only change items where `item.eater_id === member.id`, are capped at `8` members and `20` items per member, and trigger a conflict re-check across shared and personal items whenever restrictions change.
+- **State-aware tool pruning, token diet & 8-tool cap:**  
+  Exposing every tool and full dish payloads inflated multi-step prompts (~10.9k tokens/turn in live eval). We expose only `search_restaurants`, `get_menu`, `add_to_cart`, and `preview_order` when the cart is empty, shorten tool descriptions, compact tool results sent to the model (`4×2` search, top-10 safe open `get_menu`, minimal cart/preview while keeping full typed data for UI/DB), trim history to 6 messages, and cap turns at `8` tool calls (`MAX_TOOL_CALLS_PER_TURN = 8`). On a 4-step mock order (`scripts/token-breakdown.ts`), prompt tokens dropped from `6,879` total (`1,720` avg) to `5,589` total (`1,397` avg, `1,749` max).
+- **Deterministic fast paths & per-write budget/ETA guard:**  
+  Vague greetings (`"something nice"`), empty-cart edits (`"make it two"`), plain confirmations (`"yes"`, `"haan kar do"`), and plain cancellations (`"no"`, `"nahi rehne do"`) run in TypeScript (`₹0`), while non-empty carts, pending previews, and affirmation+edits (`"yes but make it three"`) clear any pending preview and route to the model. `extractTurnLimits()` extracts budget, per-dish price, and ETA limits (English and Hinglish), persists them in `conversation_state`, clamps `search_restaurants`, and enforces `checkProjectedCartLimits()` (`OVER_LIMIT` + up to 3 safe in-city alternatives) before `add_to_cart` or `update_cart_item` reaches MCP.
+- **Free-tier provider failover, TPM skipping & `503 GENIE_BUSY`:**  
+  `runWithProviderFailover()` estimates prompt size and skips models whose cached/default TPM cap is smaller than the request, handles `413` without tripping the 60s circuit breaker, uses a 20s cooldown for `5xx`, and returns `503 GENIE_BUSY` (`retry_after_seconds`, `quick_order: true`, logged as `PROVIDERS_EXHAUSTED`) to open **Quick Order (No LLM)** cleanly. `isMockLlmEnabled()` refuses `GENIE_MOCK_LLM` whenever `VERCEL`, `VERCEL_ENV`, or `NODE_ENV=production` without `E2E_LOCAL_HARNESS=1`.
+- **Group Table isolation, cookie auth & guest rate limits:**  
+  Table share links (`/t/<token>`) use 32-byte random tokens stored hashed with a 24h TTL. Guests authenticate per table via an `HttpOnly; SameSite=Lax` cookie, and all state-changing table routes (`/api/t/[token]/join`, `/items` `POST`/`PATCH`/`DELETE`, and host `/api/tables/*`) enforce `assertOriginForCookieWrite`. `POST /api/try` enforces a Postgres-backed rate limit in `login_attempts` (`20`/hr per salted IP hash, `300`/hr global) without storing raw IPs or limiting `POST /api/eval/token`.
 - **Open-Meteo weather with graceful fallback:**  
   City center coordinates come from average restaurant coordinates per city. Weather fetches time out at `3s` and cache for `30m`; failures fall back silently to IST time-of-day rules.
 - **Optional Groq Whisper voice STT with browser fallback:**  
