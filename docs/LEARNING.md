@@ -661,3 +661,12 @@
 - **How I can check it:** Run `npx tsx scripts/eval.ts --dry-run` and `npm test`.
 - **1 question a judge might ask:** _Why separate `provider_exhausted` and `data_limited` from `agent_failure` instead of changing the eval intents?_
   Changing the intents would hide real gaps; keeping the 40 intents intact while reporting all three failure categories and both success rates (with and without infrastructure errors) gives an honest picture of agent quality vs. free-tier limits vs. dataset coverage.
+
+## Final Fix Round STEP 8 — Production migration, push, and live checks
+
+- **What:** Verified `0006_violet_jack_power.sql` (`voice_rate_events`) is 100% additive, migrated the production Neon database (`applied_migrations: 7`), pushed `main` (`2f6080e`) to GitHub, waited for Vercel deployment, and verified live endpoints on `https://twiggy-genie-sooty.vercel.app`: `/api/health` (`200`), guest session + Genie chat + Confirm order (`200` / `201`), Group Table link + foreign `Origin` (`403`) vs own `Origin` (`200`), `/api/voice/transcribe` (`401` unauth, `400` bad input), and `npm run mcp:e2e` (`24/24 PASS`). Left `v1.0.0` untouched; `v1.1.0` will be tagged on the final release commit.
+- **Why:** Production must be migrated before pushing code that queries `voice_rate_events`, and every safety/MCP/voice fix must be proven against the live deployed site.
+- **How it works:** Running `db:migrate` first adds `voice_rate_events` safely without breaking existing code, then pushing `main` deploys the new routes and guards onto Vercel.
+- **How I can check it:** Run `npm run mcp:e2e -- https://twiggy-genie-sooty.vercel.app` and `curl -s https://twiggy-genie-sooty.vercel.app/api/health`.
+- **1 question a judge might ask:** _Why migrate production before pushing `main`?_
+  Because additive migrations (new tables or nullable columns) are safe for the old code to run against, whereas pushing new code that reads `voice_rate_events` before the table exists would cause runtime database errors.
