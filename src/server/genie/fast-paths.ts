@@ -229,22 +229,102 @@ export function checkDeterministicPreReply(
   return null;
 }
 
+export interface TurnLimits {
+  maxTotal: number | null;
+  maxEta: number | null;
+  perDishMaxPrice: number | null;
+}
+
+const ETA_UNIT_LOOKAHEAD =
+  "(?!\\s*(?:min(?:ute)?s?|mins?|hrs?|hours?|km|people|persons?|guests?)\\b)";
+
+/** Extract explicit budget, per-dish price, and ETA limits from English or Hinglish text. */
+export function extractTurnLimits(text: string): TurnLimits {
+  const cleaned = text.replace(/,/g, "");
+  let maxTotal: number | null = null;
+  let maxEta: number | null = null;
+  let perDishMaxPrice: number | null = null;
+
+  // 1. ETA limits: "arrives in 30 minutes", "30 minute mein", "within 25 mins"
+  const etaPrefix = cleaned.match(
+    /\b(?:arrives?\s+in|deliver(?:ed|y)?\s+in|within|under|below|less\s+than|max(?:imum)?|in)\s*(\d{1,3})\s*(?:min(?:ute)?s?|mins?)\b/i
+  );
+  const etaHindi = cleaned.match(
+    /\b(\d{1,3})\s*(?:min(?:ute)?s?|mins?)\s*(?:ke\s+andar|mein|tak|se\s+kam)?\b/i
+  );
+  const etaRaw = etaPrefix?.[1] ?? etaHindi?.[1];
+  if (etaRaw) {
+    const val = Number(etaRaw);
+    if (Number.isFinite(val) && val >= 5 && val <= 180) {
+      maxEta = val;
+    }
+  }
+
+  // 2. Per-dish price hints: "under 150 each", "150 per dish", "each under 180"
+  const perDishBefore = cleaned.match(
+    new RegExp(
+      `\\b(?:each(?:\\s+(?:dish|item|plate))?|per\\s+(?:dish|item|plate|person))\\s+(?:under|below|within|less\\s+than|up\\s+to|upto|max(?:imum)?)\\s*(?:₹|rs\\.?|inr)?\\s*(\\d{2,5})${ETA_UNIT_LOOKAHEAD}\\b`,
+      "i"
+    )
+  );
+  const perDishPrefix = cleaned.match(
+    new RegExp(
+      `\\b(?:under|below|within|less\\s+than|up\\s+to|upto|max(?:imum)?)\\s*(?:₹|rs\\.?|inr)?\\s*(\\d{2,5})${ETA_UNIT_LOOKAHEAD}\\s*(?:each|per\\s+(?:dish|item|plate|person))\\b`,
+      "i"
+    )
+  );
+  const perDishSuffix = cleaned.match(
+    new RegExp(
+      `(?:₹|rs\\.?|inr)?\\s*(\\d{2,5})${ETA_UNIT_LOOKAHEAD}\\s*(?:per\\s+(?:dish|item|plate|person)|each)\\b`,
+      "i"
+    )
+  );
+  const perDishMatch = perDishBefore ?? perDishPrefix ?? perDishSuffix;
+  const perDishRaw = perDishMatch?.[1];
+  if (perDishRaw) {
+    const val = Number(perDishRaw);
+    if (Number.isFinite(val) && val >= 20) {
+      perDishMaxPrice = val;
+    }
+  }
+
+  // 3. Total budget cap: "under 150", "below 300", "300 ke andar", "₹300", "Rs 300"
+  const cleanedWithoutPerDish = perDishMatch
+    ? cleaned.replace(perDishMatch[0], " ")
+    : cleaned;
+
+  const prefixMatch = cleanedWithoutPerDish.match(
+    new RegExp(
+      `\\b(?:under|below|within|less\\s+than|up\\s+to|upto|max(?:imum)?|budget(?:\\s+of)?|at\\s+most|not\\s+more\\s+than)\\s*(?:₹|rs\\.?|inr)?\\s*(\\d{2,5})${ETA_UNIT_LOOKAHEAD}\\b`,
+      "i"
+    )
+  );
+  const hindiSuffix = cleanedWithoutPerDish.match(
+    new RegExp(
+      `\\b(\\d{2,5})${ETA_UNIT_LOOKAHEAD}\\s*(?:₹|rs\\.?|rupees?|inr)?\\s*(?:ke\\s+andar|se\\s+kam|tak)\\b`,
+      "i"
+    )
+  );
+  const currencyMatch = cleanedWithoutPerDish.match(
+    new RegExp(`(?:₹|\\brs\\.?|\\binr)\\s*(\\d{2,5})${ETA_UNIT_LOOKAHEAD}\\b`, "i")
+  );
+  const meinBudgetMatch = cleanedWithoutPerDish.match(
+    new RegExp(`\\b(\\d{2,5})${ETA_UNIT_LOOKAHEAD}\\s*(?:₹|rs\\.?|rupees?|inr)?\\s*mein\\b`, "i")
+  );
+
+  const totalRaw =
+    prefixMatch?.[1] ?? hindiSuffix?.[1] ?? currencyMatch?.[1] ?? meinBudgetMatch?.[1];
+  if (totalRaw) {
+    const val = Number(totalRaw);
+    if (Number.isFinite(val) && val >= 20) {
+      maxTotal = val;
+    }
+  }
+
+  return { maxTotal, maxEta, perDishMaxPrice };
+}
+
 /** Extract an explicit user-stated maximum rupee budget ("under 150", "below ₹350", "300 ke andar"). */
 export function extractMaxBudgetCap(text: string): number | null {
-  const cleaned = text.replace(/,/g, "");
-  const prefixMatch = cleaned.match(
-    /\b(?:under|below|within|less\s+than|up\s+to|upto|max(?:imum)?|budget(?:\s+of)?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})\b/i
-  );
-  if (prefixMatch) {
-    const val = Number(prefixMatch[1]);
-    return Number.isFinite(val) && val >= 20 ? val : null;
-  }
-  const hindiSuffix = cleaned.match(
-    /\b(\d{2,5})\s*(?:₹|rs\.?|rupees?|inr)?\s*(?:ke\s+andar|se\s+kam|tak)\b/i
-  );
-  if (hindiSuffix) {
-    const val = Number(hindiSuffix[1]);
-    return Number.isFinite(val) && val >= 20 ? val : null;
-  }
-  return null;
+  return extractTurnLimits(text).maxTotal;
 }

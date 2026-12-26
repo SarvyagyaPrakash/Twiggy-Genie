@@ -272,10 +272,12 @@ async function runSingleIntent(
     const totalObserved = previewTotal ?? (cart.items.length > 0 ? cart.total : undefined);
     if (
       intent.expect.max_total !== undefined &&
-      totalObserved !== undefined &&
-      totalObserved > intent.expect.max_total
+      ((totalObserved !== undefined && totalObserved > intent.expect.max_total) ||
+        (cart.items.length > 0 && cart.total > intent.expect.max_total))
     ) {
-      violations.push(`budget_violation:${totalObserved}>${intent.expect.max_total}`);
+      const overVal =
+        cart.items.length > 0 && cart.total > intent.expect.max_total ? cart.total : totalObserved;
+      violations.push(`budget_violation:${overVal}>${intent.expect.max_total}`);
     }
 
     // Specific intent expectation checks

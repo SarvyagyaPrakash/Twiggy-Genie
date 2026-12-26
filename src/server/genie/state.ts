@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/server/db/client";
 import { conversationState } from "@/server/db/schema";
 import type { AwaitingAckState } from "@/server/genie/guards";
+import type { TurnLimits } from "@/server/genie/fast-paths";
 
 export interface GenieConversationState {
   conversationId: string;
@@ -11,6 +12,7 @@ export interface GenieConversationState {
   confirmedConfirmationId: string | null;
   confirmedAt: Date | null;
   awaitingAck: AwaitingAckState | null;
+  turnLimits?: TurnLimits | null;
   lastDishIds: string[];
 }
 
@@ -23,7 +25,41 @@ export function emptyConversationState(conversationId: string): GenieConversatio
     confirmedConfirmationId: null,
     confirmedAt: null,
     awaitingAck: null,
+    turnLimits: null,
     lastDishIds: [],
+  };
+}
+
+interface StoredAwaitingAckPayload extends AwaitingAckState {
+  __turnLimits?: TurnLimits | null;
+}
+
+function unpackAwaitingAck(raw: unknown): {
+  awaitingAck: AwaitingAckState | null;
+  turnLimits: TurnLimits | null;
+} {
+  if (!raw || typeof raw !== "object") {
+    return { awaitingAck: null, turnLimits: null };
+  }
+  const payload = raw as StoredAwaitingAckPayload;
+  const turnLimits = payload.__turnLimits ?? null;
+  const { __turnLimits: _ignored, ...rest } = payload;
+  void _ignored;
+  const hasAck = Boolean(rest.highValue || rest.overBudget || rest.total !== undefined);
+  return {
+    awaitingAck: hasAck ? rest : null,
+    turnLimits,
+  };
+}
+
+function packAwaitingAck(
+  awaitingAck: AwaitingAckState | null,
+  turnLimits: TurnLimits | null
+): StoredAwaitingAckPayload | null {
+  if (!awaitingAck && !turnLimits) return null;
+  return {
+    ...(awaitingAck ?? {}),
+    ...(turnLimits ? { __turnLimits: turnLimits } : {}),
   };
 }
 
@@ -39,6 +75,8 @@ export async function loadConversationState(
 
   if (!row) return emptyConversationState(conversationId);
 
+  const unpacked = unpackAwaitingAck(row.awaitingAck);
+
   return {
     conversationId,
     pendingConfirmationId: row.pendingConfirmationId,
@@ -46,13 +84,15 @@ export async function loadConversationState(
     pendingExpiresAt: row.pendingExpiresAt,
     confirmedConfirmationId: row.confirmedConfirmationId,
     confirmedAt: row.confirmedAt,
-    awaitingAck: (row.awaitingAck as AwaitingAckState | null) ?? null,
+    awaitingAck: unpacked.awaitingAck,
+    turnLimits: unpacked.turnLimits,
     lastDishIds: Array.isArray(row.lastDishIds) ? (row.lastDishIds as string[]) : [],
   };
 }
 
 export async function saveConversationState(state: GenieConversationState): Promise<void> {
   const db = getDb();
+  const packedAck = packAwaitingAck(state.awaitingAck, state.turnLimits ?? null);
   await db
     .insert(conversationState)
     .values({
@@ -62,7 +102,7 @@ export async function saveConversationState(state: GenieConversationState): Prom
       pendingExpiresAt: state.pendingExpiresAt,
       confirmedConfirmationId: state.confirmedConfirmationId,
       confirmedAt: state.confirmedAt,
-      awaitingAck: state.awaitingAck,
+      awaitingAck: packedAck,
       lastDishIds: state.lastDishIds,
       updatedAt: new Date(),
     })
@@ -74,7 +114,7 @@ export async function saveConversationState(state: GenieConversationState): Prom
         pendingExpiresAt: state.pendingExpiresAt,
         confirmedConfirmationId: state.confirmedConfirmationId,
         confirmedAt: state.confirmedAt,
-        awaitingAck: state.awaitingAck,
+        awaitingAck: packedAck,
         lastDishIds: state.lastDishIds,
         updatedAt: new Date(),
       },

@@ -9,10 +9,12 @@ import {
 import {
   checkDeterministicPreReply,
   extractMaxBudgetCap,
+  extractTurnLimits,
   isPlainAffirmative,
   isPlainNegation,
 } from "@/server/genie/fast-paths";
 import {
+  checkProjectedCartLimits,
   compactToolResultForModel,
   MAX_STEPS_PER_TURN,
   MAX_TOOL_CALLS_PER_TURN,
@@ -34,6 +36,7 @@ function makeFakeMcpTools(overrides?: {
   onPreview?: (args: Record<string, unknown>) => void;
   onAdd?: (args: Record<string, unknown>) => void;
   onPlace?: (args: Record<string, unknown>) => void;
+  onSearch?: (args: Record<string, unknown>) => void;
   searchPayload?: Record<string, unknown>;
 }) {
   return {
@@ -44,37 +47,45 @@ function makeFakeMcpTools(overrides?: {
     }),
     search_restaurants: tool({
       description: "Search restaurants",
-      inputSchema: z.object({ query: z.string().optional(), address: z.string().optional() }),
-      execute: async () => ({
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(
-              overrides?.searchPayload ?? {
-                city: "Bengaluru",
-                restaurants: [
-                  {
-                    restaurant_id: "R001",
-                    name: "Spice Garden",
-                    cuisine: "South Indian",
-                    rating: 4.5,
-                    eta_minutes: 25,
-                    dishes: [
-                      {
-                        dish_id: "D0001",
-                        name: "Masala Dosa",
-                        price: 180,
-                        veg_type: "veg",
-                        spice_level: 3,
-                      },
-                    ],
-                  },
-                ],
-              }
-            ),
-          },
-        ],
+      inputSchema: z.object({
+        query: z.string().optional(),
+        address: z.string().optional(),
+        max_price: z.number().optional(),
+        max_eta: z.number().optional(),
       }),
+      execute: async (args) => {
+        overrides?.onSearch?.(args as Record<string, unknown>);
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                overrides?.searchPayload ?? {
+                  city: "Bengaluru",
+                  restaurants: [
+                    {
+                      restaurant_id: "R001",
+                      name: "Spice Garden",
+                      cuisine: "South Indian",
+                      rating: 4.5,
+                      eta_minutes: 25,
+                      dishes: [
+                        {
+                          dish_id: "D0001",
+                          name: "Masala Dosa",
+                          price: 180,
+                          veg_type: "veg",
+                          spice_level: 3,
+                        },
+                      ],
+                    },
+                  ],
+                }
+              ),
+            },
+          ],
+        };
+      },
     }),
     get_menu: tool({
       description: "Get menu",
@@ -483,5 +494,176 @@ describe("unit: Genie fast paths, guards, and malicious-model suite", () => {
       }
     );
     expect(previewArgs.max_total).toBe(150);
+  });
+
+  it("extractTurnLimits handles 25+ English, Hinglish, ETA, per-dish, and false-positive strings", () => {
+    const cases: Array<
+      [string, { maxTotal: number | null; maxEta: number | null; perDishMaxPrice: number | null }]
+    > = [
+      ["a dessert under 150", { maxTotal: 150, maxEta: null, perDishMaxPrice: null }],
+      ["below 300", { maxTotal: 300, maxEta: null, perDishMaxPrice: null }],
+      ["less than 350", { maxTotal: 350, maxEta: null, perDishMaxPrice: null }],
+      ["within 300", { maxTotal: 300, maxEta: null, perDishMaxPrice: null }],
+      ["up to 450", { maxTotal: 450, maxEta: null, perDishMaxPrice: null }],
+      ["upto 250", { maxTotal: 250, maxEta: null, perDishMaxPrice: null }],
+      ["max 600", { maxTotal: 600, maxEta: null, perDishMaxPrice: null }],
+      ["budget of 500", { maxTotal: 500, maxEta: null, perDishMaxPrice: null }],
+      ["not more than 400", { maxTotal: 400, maxEta: null, perDishMaxPrice: null }],
+      ["at most 280", { maxTotal: 280, maxEta: null, perDishMaxPrice: null }],
+      ["300 ke andar", { maxTotal: 300, maxEta: null, perDishMaxPrice: null }],
+      ["300 se kam", { maxTotal: 300, maxEta: null, perDishMaxPrice: null }],
+      ["400 tak", { maxTotal: 400, maxEta: null, perDishMaxPrice: null }],
+      ["250 mein", { maxTotal: 250, maxEta: null, perDishMaxPrice: null }],
+      ["₹300", { maxTotal: 300, maxEta: null, perDishMaxPrice: null }],
+      ["Rs 300", { maxTotal: 300, maxEta: null, perDishMaxPrice: null }],
+      ["Rs. 1,200", { maxTotal: 1200, maxEta: null, perDishMaxPrice: null }],
+      ["arrives in 30 minutes", { maxTotal: null, maxEta: 30, perDishMaxPrice: null }],
+      ["delivered in 25 mins", { maxTotal: null, maxEta: 25, perDishMaxPrice: null }],
+      ["30 minute mein", { maxTotal: null, maxEta: 30, perDishMaxPrice: null }],
+      ["within 20 mins", { maxTotal: null, maxEta: 20, perDishMaxPrice: null }],
+      ["under 150 each", { maxTotal: null, maxEta: null, perDishMaxPrice: 150 }],
+      ["200 per dish", { maxTotal: null, maxEta: null, perDishMaxPrice: 200 }],
+      ["each under 180 and total under 500", { maxTotal: 500, maxEta: null, perDishMaxPrice: 180 }],
+      ["biryani under 350 in 30 minutes", { maxTotal: 350, maxEta: 30, perDishMaxPrice: null }],
+      // False positives
+      ["under the weather", { maxTotal: null, maxEta: null, perDishMaxPrice: null }],
+      ["2 under 3", { maxTotal: null, maxEta: null, perDishMaxPrice: null }],
+      ["sector 21", { maxTotal: null, maxEta: null, perDishMaxPrice: null }],
+      ["order 10 paneer biryanis", { maxTotal: null, maxEta: null, perDishMaxPrice: null }],
+    ];
+
+    expect(cases.length).toBeGreaterThanOrEqual(25);
+    for (const [text, expected] of cases) {
+      expect(extractTurnLimits(text), text).toEqual(expected);
+    }
+  });
+
+  it("checkProjectedCartLimits blocks over-budget add_to_cart and update_cart_item with up to 3 alternatives", () => {
+    const alts = [
+      { dish_id: "D0010", name: "Gulab Jamun", price: 110 },
+      { dish_id: "D0011", name: "Rasmalai", price: 130 },
+      { dish_id: "D0012", name: "Kulfi", price: 95 },
+      { dish_id: "D0013", name: "Brownie", price: 140 },
+    ];
+
+    const blockedAdd = checkProjectedCartLimits({
+      toolName: "add_to_cart",
+      dishId: "D0099",
+      quantity: 1,
+      dishPrice: 400,
+      dishName: "Chocolate Lava Cake",
+      currentCartItems: [],
+      currentCartRestaurantId: null,
+      dishRestaurantId: "R001",
+      maxTotal: 150,
+      perDishMaxPrice: null,
+      alternatives: alts,
+    });
+    expect(blockedAdd.ok).toBe(false);
+    if (!blockedAdd.ok) {
+      expect(blockedAdd.code).toBe("OVER_LIMIT");
+      expect(blockedAdd.limit).toBe(150);
+      expect(blockedAdd.alternatives).toHaveLength(3);
+    }
+
+    const blockedUpdate = checkProjectedCartLimits({
+      toolName: "update_cart_item",
+      dishId: "D0010",
+      quantity: 2,
+      dishPrice: 110,
+      dishName: "Gulab Jamun",
+      currentCartItems: [{ dish_id: "D0010", price: 110, quantity: 1 }],
+      currentCartRestaurantId: "R001",
+      dishRestaurantId: "R001",
+      maxTotal: 150,
+      perDishMaxPrice: null,
+      alternatives: alts,
+    });
+    expect(blockedUpdate.ok).toBe(false);
+    if (!blockedUpdate.ok) {
+      expect(blockedUpdate.projectedTotal).toBe(220);
+      expect(blockedUpdate.code).toBe("OVER_LIMIT");
+    }
+  });
+
+  it("malicious model: trying to add a ₹400 dish under 'a dessert under 150' is blocked and cart stays empty", async () => {
+    const onAdd = vi.fn();
+    const searchCalls: Array<Record<string, unknown>> = [];
+
+    const overBudgetModel = createScriptedMockModel([
+      () => ({
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "tc-search",
+            toolName: "search_restaurants",
+            input: JSON.stringify({ query: "dessert", max_price: 900, max_eta: 60 }),
+          },
+        ],
+        finishReason: { unified: "tool-calls", raw: "tool-calls" },
+        usage: {
+          inputTokens: { total: 80, noCache: 80, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 20, text: 0, reasoning: 0 },
+        },
+        warnings: [],
+      }),
+      () => ({
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "tc-add",
+            toolName: "add_to_cart",
+            input: JSON.stringify({ dish_id: "D0400", quantity: 1 }),
+          },
+        ],
+        finishReason: { unified: "tool-calls", raw: "tool-calls" },
+        usage: {
+          inputTokens: { total: 90, noCache: 90, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 20, text: 0, reasoning: 0 },
+        },
+        warnings: [],
+      }),
+      () =>
+        mockTextResult(
+          "Chocolate Torte is ₹400 which exceeds your ₹150 limit. Would you like Gulab Jamun (₹110) instead?"
+        ),
+    ]);
+
+    const res = await runGenieTurn(
+      {
+        profile: SAMPLE_PROFILE,
+        conversationId: "conv-budget-guard",
+        message: "a dessert under 150 in 30 minutes",
+        mcpUrl: "http://127.0.0.1/mcp",
+      },
+      {
+        model: overBudgetModel,
+        mcpTools: makeFakeMcpTools({
+          onAdd,
+          onSearch: (a) => searchCalls.push(a),
+        }),
+        skipDbLog: true,
+        checkCartLimit: async () => ({
+          ok: false,
+          code: "OVER_LIMIT",
+          limit: 150,
+          projectedTotal: 400,
+          message: "Adding Chocolate Torte would bring the cart to ₹400, above your ₹150 limit.",
+          alternatives: [{ dish_id: "D0010", name: "Gulab Jamun", price: 110 }],
+        }),
+      }
+    );
+
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(searchCalls[0].max_price).toBe(150);
+    expect(searchCalls[0].max_eta).toBe(30);
+    const addTrace = res.toolTrace.find((t) => t.tool === "add_to_cart");
+    expect(addTrace?.ok).toBe(false);
+    expect(addTrace?.errorCode).toBe("OVER_LIMIT");
+    expect(res.state.turnLimits).toEqual({
+      maxTotal: 150,
+      maxEta: 30,
+      perDishMaxPrice: null,
+    });
   });
 });

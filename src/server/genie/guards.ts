@@ -68,6 +68,8 @@ export interface GuardStateSnapshot {
   awaitingAck: AwaitingAckState | null;
   ackConfirmedByUser: boolean;
   turnMaxTotal?: number | null;
+  turnMaxEta?: number | null;
+  turnPerDishMaxPrice?: number | null;
 }
 
 const FORBIDDEN_ARG_KEYS = new Set(["address", "address_line", "user_id", "email"]);
@@ -119,12 +121,21 @@ export function validateAndSanitizeToolArgs(
     }
   }
 
-  if (toolName === "search_restaurants" && guardState.turnMaxTotal) {
-    const current =
-      typeof args.max_price === "number" && args.max_price > 0
-        ? args.max_price
-        : guardState.turnMaxTotal;
-    args.max_price = Math.min(current, guardState.turnMaxTotal);
+  if (toolName === "search_restaurants") {
+    const priceCap =
+      guardState.turnPerDishMaxPrice && guardState.turnMaxTotal
+        ? Math.min(guardState.turnPerDishMaxPrice, guardState.turnMaxTotal)
+        : (guardState.turnPerDishMaxPrice ?? guardState.turnMaxTotal ?? null);
+    if (priceCap) {
+      const current =
+        typeof args.max_price === "number" && args.max_price > 0 ? args.max_price : priceCap;
+      args.max_price = Math.min(current, priceCap);
+    }
+    if (guardState.turnMaxEta) {
+      const currentEta =
+        typeof args.max_eta === "number" && args.max_eta > 0 ? args.max_eta : guardState.turnMaxEta;
+      args.max_eta = Math.min(currentEta, guardState.turnMaxEta);
+    }
   }
 
   if (toolName === "preview_order") {
@@ -271,4 +282,95 @@ export function compactToolResultForModel(toolName: string, data: unknown): unkn
   }
 
   return data;
+}
+
+export interface CartLimitItem {
+  dish_id: string;
+  price: number;
+  quantity: number;
+}
+
+export interface AlternativeDish {
+  dish_id: string;
+  name: string;
+  price: number;
+  restaurant_name?: string;
+}
+
+export interface ProjectedCartLimitInput {
+  toolName: "add_to_cart" | "update_cart_item";
+  dishId: string;
+  quantity: number;
+  replace?: boolean;
+  dishPrice: number;
+  dishName: string;
+  currentCartItems: CartLimitItem[];
+  currentCartRestaurantId: string | null;
+  dishRestaurantId: string | null;
+  maxTotal: number | null;
+  perDishMaxPrice: number | null;
+  alternatives: AlternativeDish[];
+}
+
+export type ProjectedCartLimitResult =
+  | { ok: true; projectedTotal: number }
+  | {
+      ok: false;
+      code: "OVER_LIMIT";
+      limit: number;
+      projectedTotal: number;
+      message: string;
+      alternatives: AlternativeDish[];
+    };
+
+/** Refuse cart mutations that would exceed the user's stated per-dish or total budget limit. */
+export function checkProjectedCartLimits(input: ProjectedCartLimitInput): ProjectedCartLimitResult {
+  let projectedTotal = 0;
+  if (input.toolName === "add_to_cart") {
+    const replacingOtherRestaurant =
+      Boolean(input.replace) &&
+      input.currentCartRestaurantId !== null &&
+      input.dishRestaurantId !== null &&
+      input.currentCartRestaurantId !== input.dishRestaurantId;
+    const baseTotal = replacingOtherRestaurant
+      ? 0
+      : input.currentCartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    projectedTotal = baseTotal + input.dishPrice * input.quantity;
+  } else {
+    for (const item of input.currentCartItems) {
+      if (item.dish_id === input.dishId) continue;
+      projectedTotal += item.price * item.quantity;
+    }
+    if (input.quantity > 0) {
+      projectedTotal += input.dishPrice * input.quantity;
+    }
+  }
+
+  if (input.quantity <= 0) {
+    return { ok: true, projectedTotal };
+  }
+
+  if (input.perDishMaxPrice !== null && input.dishPrice > input.perDishMaxPrice) {
+    return {
+      ok: false,
+      code: "OVER_LIMIT",
+      limit: input.perDishMaxPrice,
+      projectedTotal,
+      message: `${input.dishName} (₹${input.dishPrice}) exceeds your ₹${input.perDishMaxPrice} per-dish limit.`,
+      alternatives: input.alternatives.slice(0, 3),
+    };
+  }
+
+  if (input.maxTotal !== null && projectedTotal > input.maxTotal) {
+    return {
+      ok: false,
+      code: "OVER_LIMIT",
+      limit: input.maxTotal,
+      projectedTotal,
+      message: `Adding ${input.dishName} would bring the cart to ₹${projectedTotal}, above your ₹${input.maxTotal} limit.`,
+      alternatives: input.alternatives.slice(0, 3),
+    };
+  }
+
+  return { ok: true, projectedTotal };
 }

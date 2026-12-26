@@ -616,3 +616,12 @@
 - **How I can check it:** Run `npx tsx scripts/token-breakdown.ts`, `npm run test:unit`, and `npm test`.
 - **1 question a judge might ask:** _Why did `promptTokens` reach ~10,900 per turn when a single call was ~1,700 tokens?_
   Vercel AI SDK sums input tokens across every tool-calling step inside one `generateText()` turn, so cutting tool results, history, and capping turns at 8 tool calls shrinks every step's compound prompt cost.
+
+## Final Fix Round STEP 3 — Budget and ETA guard on every cart write
+
+- **What:** Added `extractTurnLimits(text)` in `fast-paths.ts` for English and Hinglish budget (`under 150`, `300 ke andar`, `₹300`, `Rs 300`), per-dish price (`under 150 each`), and ETA (`arrives in 30 minutes`, `30 minute mein`) limits while ignoring false positives (`under the weather`, `2 under 3`). Persisted limits in `conversation_state` (`state.ts`) across turns without a DB migration, clamped `search_restaurants.max_price` and `max_eta` in `guards.ts`, and enforced `checkProjectedCartLimits()` (`OVER_LIMIT` + up to 3 in-city alternatives) before `add_to_cart` or `update_cart_item` reaches the MCP server. Updated `scripts/eval.ts` to always verify the cart total against `max_total`.
+- **Why:** In the live eval on intent 13 ("a dessert under 150"), the model added a ₹400 dessert; `preview_order` refused it with `OVER_MAX_TOTAL`, but the ₹400 item remained in the cart.
+- **How it works:** Before `add_to_cart` or `update_cart_item` executes, `agent.ts` computes the projected cart total from the current cart and target dish price; if it exceeds `maxTotal` or `perDishMaxPrice`, the wrapper blocks the MCP call, returns `OVER_LIMIT` with up to 3 safe in-city alternatives, and leaves the cart untouched.
+- **How I can check it:** Run `npm run test:unit` (checks 29 limit-extraction strings, `checkProjectedCartLimits`, and the malicious-model ₹400 dessert test) and `npm test`.
+- **1 question a judge might ask:** _Why enforce the budget in the `add_to_cart` / `update_cart_item` wrapper instead of only in `preview_order`?_
+  Because blocking only at preview still lets an expensive item sit in the user's cart; checking the projected total before every cart write keeps the cart itself within the user's stated limit and immediately gives the model 3 affordable alternatives.
