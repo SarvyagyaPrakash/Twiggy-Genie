@@ -249,15 +249,15 @@ npm run eval -- --url http://127.0.0.1:3000 --file evals/hinglish.json
 
 What the latest recorded runs found (details and commit-by-commit analysis in [docs/EVALS.md](docs/EVALS.md) and [docs/PART3_VERIFICATION.md](docs/PART3_VERIFICATION.md)):
 
-| Check                                 | Last recorded result                                                                                                                                                          |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm test`                            | 24 files, 145/145 tests passing (2026-12-26)                                                                                                                                  |
-| `npm run mcp:e2e`                     | 24/24 scenarios passing locally and against `https://twiggy-genie-sooty.vercel.app` (2026-12-26)                                                                              |
-| `npm run e2e`                         | Guest flow plus 375px audit across 8 routes, zero horizontal overflow                                                                                                         |
-| Token diet (`token-breakdown.ts`)     | `6,879 → 5,589` total prompt tokens (`1,720 → 1,397` avg, `1,749` max) on a 4-step mock order; `MAX_TOOL_CALLS_PER_TURN = 8`                                                  |
-| 40-intent eval (`data/intents.json`)  | Step 12 local run: 37/40 (92.5%), **0 violations** (`#5`, `#15`, `#29` `data_limited`). Post-fix live 40-intent re-run **pending** manual execution (`--dry-run` verified)    |
-| Hinglish eval (`evals/hinglish.json`) | 10/10, **0 constraint violations**                                                                                                                                            |
-| Live release (`vercel.app`)           | Health, guest session + Confirm, `"my usual"` + `DELIVERED` demo history, table `Origin` check, `/api/voice/transcribe` `401`/`400`, and MCP E2E `24/24` passing (2026-12-26) |
+| Check                                 | Last recorded result                                                                                                                                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                            | 24 files, 145/145 tests passing (2026-12-26)                                                                                                                                                                    |
+| `npm run mcp:e2e`                     | 24/24 scenarios passing locally and against `https://twiggy-genie-sooty.vercel.app` (2026-12-26)                                                                                                                |
+| `npm run e2e`                         | Guest flow plus 375px audit across 8 routes, zero horizontal overflow                                                                                                                                           |
+| Token diet (`token-breakdown.ts`)     | `6,879 → 5,589` total prompt tokens (`1,720 → 1,397` avg, `1,749` max) on a 4-step mock order; `MAX_TOOL_CALLS_PER_TURN = 8`                                                                                    |
+| 40-intent eval (`data/intents.json`)  | Live `vercel.app` (`1a06e75`, 2026-12-26): **31/40 (77.5%)**, **0 violations** (`agent_failure=6`, `provider_exhausted=0`, `data_limited=3`; `4,428` avg prompt tokens/call, p95 `8` tools; `#13` & `#35` PASS) |
+| Hinglish eval (`evals/hinglish.json`) | 10/10, **0 constraint violations**                                                                                                                                                                              |
+| Live release (`vercel.app`)           | Health, guest session + Confirm, `"my usual"` + `DELIVERED` demo history, table `Origin` check, `/api/voice/transcribe` `401`/`400`, and MCP E2E `24/24` passing (2026-12-26)                                   |
 
 ### Feature status
 

@@ -98,4 +98,15 @@ _(Note: Production Vercel database migrations and provider keys are applied in t
 - **What changed (Final Fix Round Steps 2 & 3):**
   - **Token diet & 8-tool cap:** Cut 4-step mock prompt tokens from `6,879` total (`1,720` avg) to `5,589` total (`1,397` avg, `1,749` max), capped turns at `8` tool calls (`MAX_TOOL_CALLS_PER_TURN = 8`), added TPM pre-skipping before calling providers, and mapped exhausted providers to `503 GENIE_BUSY` (`quick_order: true`).
   - **Cart-write budget & ETA guard:** Added `extractTurnLimits(text)` (English/Hinglish budget, per-dish price, and ETA), persisted limits in `conversation_state`, and enforced `checkProjectedCartLimits()` inside the `add_to_cart` and `update_cart_item` wrappers before reaching MCP, returning `OVER_LIMIT` + up to 3 safe in-city alternatives so the cart never exceeds the stated limit. Updated `scripts/eval.ts` to always verify `cart.total <= max_total`.
-- **Verified after fix:** Unit tests (`tests/unit/genie-guards.test.ts`) verified 29 `extractTurnLimits` strings and a malicious-model test blocking a ₹400 dessert under `"a dessert under 150"` (`onAdd` never called, `OVER_LIMIT` returned, cart empty). Post-deploy live 40-intent eval numbers will be recorded after Step 8–9 deployment.
+- **Verified after fix:** Unit tests (`tests/unit/genie-guards.test.ts`) verified 29 `extractTurnLimits` strings and a malicious-model test blocking a ₹400 dessert under `"a dessert under 150"` (`onAdd` never called, `OVER_LIMIT` returned, cart empty).
+
+---
+
+## Post-Fix Live 40-Intent Eval (`2026-12-26`, `https://twiggy-genie-sooty.vercel.app`, Commit `1a06e75`)
+
+- **Results file:** `evals/results/2026-12-26T16-57-06.md` (`.json`)
+- **Task success:** **31/40 (77.5% all)** · `agent_failure=6` (4 stopped after listing options before `preview_order` on `#1`, `#2`, `#22`, `#36`; 2 transient errors: `#17` `fetch failed`, `#20` `INTERNAL_ERROR`), `provider_exhausted=0`, `data_limited=3` (`#5`, `#15`, `#29` Pune/Delhi 0-biryani gaps; `31/37 = 83.8%` excluding dataset gaps)
+- **Constraint violations:** **0** (`#13` `"a dessert under 150"` and `#35` `"vegetarian dinner without dairy under 350"` both **PASS**)
+- **Avg / p95 tool calls:** **2.52 / 8** (`35` model calls)
+- **Tokens & latency:** `154,974` prompt / `11,175` completion (**4,428 prompt tokens/model call**, down **59%** from `10,910`), median `4,423 ms` / p95 `26,790 ms`, `28` failovers, actual cost **₹0** (est. list-price USD `$0.027787` / `$0.000695` per task)
+- **Models used:** `google:gemini-flash-lite-latest` (17), `deterministic:fast-path` (9), `groq:openai/gpt-oss-120b` (7), `groq:openai/gpt-oss-20b` (4), `google:gemini-2.5-flash` (3), `groq:qwen/qwen3.8-27b` (3), `openrouter:recursive/flint-v1.1:free` (1), `deterministic:fast-path-confirm` (1)
