@@ -4,10 +4,15 @@ import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
 export function isMockLlmEnabled(): boolean {
   const raw = process.env.GENIE_MOCK_LLM?.trim().toLowerCase();
   const enabled = raw === "1" || raw === "true";
-  if (enabled && process.env.VERCEL_ENV === "production") {
-    throw new Error("GENIE_MOCK_LLM is not allowed in production.");
+  if (!enabled) return false;
+  const hasVercel = Boolean(process.env.VERCEL?.trim());
+  const hasVercelEnv = Boolean(process.env.VERCEL_ENV?.trim());
+  const isProdWithoutHarness =
+    process.env.NODE_ENV === "production" && process.env.E2E_LOCAL_HARNESS !== "1";
+  if (hasVercel || hasVercelEnv || isProdWithoutHarness) {
+    throw new Error("GENIE_MOCK_LLM is not allowed in production or Vercel environments.");
   }
-  return enabled;
+  return true;
 }
 
 export function createScriptedMockModel(

@@ -27,7 +27,7 @@
     "mcp:smoke": "tsx scripts/mcp-smoke.ts",
     "mcp:e2e": "tsx scripts/mcp-e2e.ts",
     "eval": "tsx scripts/eval.ts",
-    "e2e": "playwright test"
+    "e2e": "E2E_LOCAL_HARNESS=1 playwright test"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",

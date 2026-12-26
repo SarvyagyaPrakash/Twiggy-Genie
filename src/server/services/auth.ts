@@ -337,11 +337,21 @@ export async function createEvalToken(input: {
   return { token: rawToken };
 }
 
+export const GUEST_RATE_LIMIT_PER_IP = 20;
+export const GUEST_RATE_LIMIT_GLOBAL = 300;
+const GUEST_RATE_BUCKET_EMAIL = "__guest_session__";
+
+export function hashGuestClientIp(clientIp?: string): string {
+  const normalized = clientIp?.trim() || "local";
+  return hashWithAuthSecret(`guest:${normalized}`).slice(0, 32);
+}
+
 export async function createGuestSession(input: {
   diet: Diet;
   allergens?: string[];
   city: string;
   name?: string;
+  clientIp?: string;
 }) {
   const normalizedCity = requireServedCity(input.city);
   const normalizedAllergens = normalizeAllergens(input.allergens ?? []);
@@ -349,6 +359,51 @@ export async function createGuestSession(input: {
   const tokenHash = hashWithAuthSecret(rawToken);
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const db = getDb();
+
+  const ipHash = hashGuestClientIp(input.clientIp);
+  const windowStart = new Date(Date.now() - 60 * 60 * 1000);
+
+  const [ipRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(loginAttempts)
+    .where(
+      and(
+        eq(loginAttempts.email, GUEST_RATE_BUCKET_EMAIL),
+        eq(loginAttempts.ip, ipHash),
+        gt(loginAttempts.attemptedAt, windowStart)
+      )
+    );
+  if ((ipRow?.count ?? 0) >= GUEST_RATE_LIMIT_PER_IP) {
+    throw new AppError(
+      429,
+      "RATE_LIMITED",
+      "Too many guest sessions from this network. Please try again in about an hour or sign in.",
+      { retry_after_seconds: 3600 }
+    );
+  }
+
+  const [globalRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(loginAttempts)
+    .where(
+      and(
+        eq(loginAttempts.email, GUEST_RATE_BUCKET_EMAIL),
+        gt(loginAttempts.attemptedAt, windowStart)
+      )
+    );
+  if ((globalRow?.count ?? 0) >= GUEST_RATE_LIMIT_GLOBAL) {
+    throw new AppError(
+      429,
+      "RATE_LIMITED",
+      "Guest sign-ins are busy right now. Please try again in a few minutes or sign in.",
+      { retry_after_seconds: 600 }
+    );
+  }
+
+  await db.insert(loginAttempts).values({
+    email: GUEST_RATE_BUCKET_EMAIL,
+    ip: ipHash,
+  });
 
   const created = await db.transaction(async (tx) => {
     const [user] = await tx

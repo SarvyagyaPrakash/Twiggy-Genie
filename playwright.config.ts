@@ -8,7 +8,7 @@ export default defineConfig({
     headless: true,
   },
   webServer: {
-    command: "GENIE_MOCK_LLM=1 npx next start -p 3115",
+    command: "E2E_LOCAL_HARNESS=1 GENIE_MOCK_LLM=1 npx next start -p 3115",
     url: "http://127.0.0.1:3115/api/health",
     reuseExistingServer: false,
     timeout: 60_000,

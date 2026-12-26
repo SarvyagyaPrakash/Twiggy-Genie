@@ -1,5 +1,5 @@
 import { generateText } from "ai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_PROVIDER_CHAIN,
   estimateListCostUsd,
@@ -11,11 +11,16 @@ import { createScriptedMockModel, isMockLlmEnabled, mockTextResult } from "@/ser
 describe("unit: LLM provider chain, circuit breaker, and mock guard", () => {
   const prevMock = process.env.GENIE_MOCK_LLM;
   const prevVercelEnv = process.env.VERCEL_ENV;
+  const prevVercel = process.env.VERCEL;
+  const prevHarness = process.env.E2E_LOCAL_HARNESS;
 
   afterEach(() => {
     resetCircuitBreakers();
+    vi.unstubAllEnvs();
     process.env.GENIE_MOCK_LLM = prevMock;
     process.env.VERCEL_ENV = prevVercelEnv;
+    process.env.VERCEL = prevVercel;
+    process.env.E2E_LOCAL_HARNESS = prevHarness;
   });
 
   it("fails over on 429 and opens circuit breaker for the rate-limited model", async () => {
@@ -58,10 +63,34 @@ describe("unit: LLM provider chain, circuit breaker, and mock guard", () => {
     ).rejects.toThrow("Invalid schema");
   });
 
-  it("refuses GENIE_MOCK_LLM in production", () => {
+  it("refuses GENIE_MOCK_LLM on Vercel, VERCEL_ENV, or production without E2E_LOCAL_HARNESS=1", () => {
     process.env.GENIE_MOCK_LLM = "1";
+
+    process.env.VERCEL = "1";
+    delete process.env.VERCEL_ENV;
+    expect(() => isMockLlmEnabled()).toThrow("GENIE_MOCK_LLM is not allowed");
+
+    delete process.env.VERCEL;
+    process.env.VERCEL_ENV = "preview";
+    expect(() => isMockLlmEnabled()).toThrow("GENIE_MOCK_LLM is not allowed");
+
     process.env.VERCEL_ENV = "production";
-    expect(() => isMockLlmEnabled()).toThrow("GENIE_MOCK_LLM is not allowed in production.");
+    expect(() => isMockLlmEnabled()).toThrow("GENIE_MOCK_LLM is not allowed");
+
+    delete process.env.VERCEL_ENV;
+    vi.stubEnv("NODE_ENV", "production");
+    delete process.env.E2E_LOCAL_HARNESS;
+    expect(() => isMockLlmEnabled()).toThrow("GENIE_MOCK_LLM is not allowed");
+
+    process.env.E2E_LOCAL_HARNESS = "1";
+    expect(isMockLlmEnabled()).toBe(true);
+
+    // Even with E2E_LOCAL_HARNESS=1, Vercel must still refuse
+    process.env.VERCEL = "1";
+    expect(() => isMockLlmEnabled()).toThrow("GENIE_MOCK_LLM is not allowed");
+
+    process.env.GENIE_MOCK_LLM = "0";
+    expect(isMockLlmEnabled()).toBe(false);
   });
 
   it("computes estimated list-price USD cost from token counts", () => {

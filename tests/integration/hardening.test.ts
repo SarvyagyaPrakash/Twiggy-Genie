@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { POST as loginRoute } from "@/app/api/auth/login/route";
 import { POST as signupRoute } from "@/app/api/auth/signup/route";
@@ -20,8 +20,13 @@ import { POST as closeTableRoute } from "@/app/api/tables/[id]/close/route";
 import { GET as hostTableRoute, POST as startTableRoute } from "@/app/api/tables/route";
 import { POST as tryRoute } from "@/app/api/try/route";
 import { getDb, getPool } from "@/server/db/client";
-import { users } from "@/server/db/schema";
-import { createEvalToken, getSessionCookieOptions } from "@/server/services/auth";
+import { loginAttempts, users } from "@/server/db/schema";
+import {
+  createEvalToken,
+  getSessionCookieOptions,
+  GUEST_RATE_LIMIT_PER_IP,
+  hashGuestClientIp,
+} from "@/server/services/auth";
 import { addCartItem } from "@/server/services/cart";
 import { placeOrder, previewOrder } from "@/server/services/orders";
 
@@ -270,5 +275,91 @@ describe("integration: security hardening — IDOR, cookie flags, XSS/HTML safet
     expect(opts.httpOnly).toBe(true);
     expect(opts.sameSite).toBe("lax");
     expect(opts.path).toBe("/");
+  });
+
+  it("rate-limits /api/try per hashed IP in Postgres without blocking other IPs or /api/eval/token", async () => {
+    const db = getDb();
+    const sharedIp = "198.51.100.77";
+    const otherIp = "198.51.100.88";
+    const sharedHash = hashGuestClientIp(sharedIp);
+    const otherHash = hashGuestClientIp(otherIp);
+
+    try {
+      // Seed 19 recent guest attempts for sharedIp so 20th succeeds and 21st hits 429
+      await db.insert(loginAttempts).values(
+        Array.from({ length: GUEST_RATE_LIMIT_PER_IP - 1 }, () => ({
+          email: "__guest_session__",
+          ip: sharedHash,
+        }))
+      );
+
+      // Normal use behind shared IP (20th) still succeeds
+      const okRes = await tryRoute(
+        new Request("http://localhost/api/try", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost",
+            "x-forwarded-for": sharedIp,
+          },
+          body: JSON.stringify({ city: "Bengaluru", diet: "veg", allergens: [] }),
+        })
+      );
+      expect(okRes.status).toBe(200);
+      const okJson = (await okRes.json()) as { data: { user_id: string } };
+      createdUserIds.push(okJson.data.user_id);
+
+      // Verify raw IP was never stored in login_attempts
+      const rawRows = await db.select().from(loginAttempts).where(eq(loginAttempts.ip, sharedIp));
+      expect(rawRows).toHaveLength(0);
+
+      // 21st request from sharedIp returns friendly 429 with retry hint
+      const blockedRes = await tryRoute(
+        new Request("http://localhost/api/try", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost",
+            "x-forwarded-for": sharedIp,
+          },
+          body: JSON.stringify({ city: "Bengaluru", diet: "veg", allergens: [] }),
+        })
+      );
+      expect(blockedRes.status).toBe(429);
+      const blockedJson = (await blockedRes.json()) as {
+        error: { code: string; message: string; details?: { retry_after_seconds?: number } };
+      };
+      expect(blockedJson.error.code).toBe("RATE_LIMITED");
+      expect(blockedJson.error.details?.retry_after_seconds).toBeGreaterThan(0);
+
+      // Different IP is unaffected
+      const otherRes = await tryRoute(
+        new Request("http://localhost/api/try", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost",
+            "x-forwarded-for": otherIp,
+          },
+          body: JSON.stringify({ city: "Bengaluru", diet: "veg", allergens: [] }),
+        })
+      );
+      expect(otherRes.status).toBe(200);
+      const otherJson = (await otherRes.json()) as { data: { user_id: string } };
+      createdUserIds.push(otherJson.data.user_id);
+
+      // /api/eval/token is unaffected by guest rate limits
+      const evalUser = await createEvalToken({ diet: "veg", allergens: [], city: "Bengaluru" });
+      expect(evalUser.token.length).toBeGreaterThan(10);
+    } finally {
+      await db
+        .delete(loginAttempts)
+        .where(
+          and(
+            eq(loginAttempts.email, "__guest_session__"),
+            inArray(loginAttempts.ip, [sharedHash, otherHash])
+          )
+        );
+    }
   });
 });

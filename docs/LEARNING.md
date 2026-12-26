@@ -634,3 +634,12 @@
 - **How I can check it:** Run `npm run test:unit` (checks 30+ fast-path and affirmation-edit strings plus the `runGenieTurn` mid-preview `"yes but make it three"` test) and `npm test`.
 - **1 question a judge might ask:** _Why clear `pendingConfirmationId` when `"yes but make it three"` arrives instead of letting the model decide?_
   Because a pending `confirmation_id` is tied to the previous cart hash; clearing it immediately guarantees a stale preview can never be confirmed after the user asks for an edit.
+
+## Final Fix Round STEP 5 — Guest session rate limit and mock safety
+
+- **What:** Added a Postgres-backed rate limit in `createGuestSession()` (`src/server/services/auth.ts`) wired from `POST /api/try` (`src/app/api/try/route.ts`): `20` guest sessions per hour per salted hashed client IP and `300` per hour overall, reusing `login_attempts` (with `email = "__guest_session__"` and `ip = hashWithAuthSecret("guest:" + ip)` so no new migration is needed and raw IPs are never stored), returning `429 RATE_LIMITED` with `retry_after_seconds` while leaving `POST /api/eval/token` unlimited. Updated `isMockLlmEnabled()` in `src/server/llm/mock.ts` to refuse `GENIE_MOCK_LLM` whenever `VERCEL` or `VERCEL_ENV` is set, or `NODE_ENV === "production"` without `E2E_LOCAL_HARNESS=1`, and added `E2E_LOCAL_HARNESS=1` to `package.json` (`e2e`) and `playwright.config.ts`. Added tests in `tests/unit/llm-chain.test.ts` and `tests/integration/hardening.test.ts`.
+- **Why:** Uncapped `/api/try` could be spammed to create unlimited guest users in Postgres, and `isMockLlmEnabled()` only checked `VERCEL_ENV === "production"`, leaving preview/non-Vercel production builds unprotected.
+- **How it works:** `POST /api/try` extracts the client IP from `x-forwarded-for` / `x-real-ip`, hashes it with `AUTH_SECRET`, checks the 1-hour per-IP and global counts in `login_attempts`, and rejects excess requests with HTTP 429 before creating a user. `isMockLlmEnabled()` blocks mock mode on any Vercel deployment or standard production server.
+- **How I can check it:** Run `npm run test:unit` (`llm-chain.test.ts`), `npx vitest run tests/integration/hardening.test.ts`, and `npm test`.
+- **1 question a judge might ask:** _Why hash the client IP with `AUTH_SECRET` and reuse `login_attempts` instead of storing raw IPs in a new table?_
+  Hashing with `AUTH_SECRET` avoids storing raw user IP addresses in the database (privacy) while still enforcing per-network limits, and reusing `login_attempts` avoids an unnecessary production schema migration.

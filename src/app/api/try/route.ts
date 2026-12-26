@@ -19,7 +19,11 @@ export async function POST(request: Request) {
   try {
     assertOriginForCookieWrite(request, "session");
     const body = await parseJsonBody(request, guestSchema);
-    const created = await createGuestSession(body);
+    const clientIp =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      request.headers.get("x-real-ip")?.trim() ??
+      "local";
+    const created = await createGuestSession({ ...body, clientIp });
 
     const response = NextResponse.json(
       {
