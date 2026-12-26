@@ -1,4 +1,5 @@
 const DEFAULT_COOLDOWN_MS = 60_000;
+const SERVER_ERROR_COOLDOWN_MS = 20_000;
 
 interface CircuitEntry {
   openUntil: number;
@@ -6,6 +7,9 @@ interface CircuitEntry {
 }
 
 const breakers = new Map<string, CircuitEntry>();
+const modelTpmLimits = new Map<string, number>();
+
+export type ProviderErrorKind = "oversized_413" | "rate_limit_429" | "server_5xx" | "non_retryable";
 
 export function circuitKey(provider: string, model: string): string {
   return `${provider}:${model}`;
@@ -34,8 +38,40 @@ export function openCircuit(
   });
 }
 
+export function getModelTpmLimit(provider: string, model: string): number | null {
+  return modelTpmLimits.get(circuitKey(provider, model)) ?? null;
+}
+
+export function recordModelTpmLimit(provider: string, model: string, tpmLimit: number): void {
+  if (!Number.isFinite(tpmLimit) || tpmLimit <= 0) return;
+  const key = circuitKey(provider, model);
+  const existing = modelTpmLimits.get(key);
+  modelTpmLimits.set(key, existing ? Math.min(existing, tpmLimit) : tpmLimit);
+}
+
+export function parseTpmLimitFromError(err: unknown): number | null {
+  if (!err || typeof err !== "object") return null;
+  const record = err as Record<string, unknown>;
+  const headers = (record.responseHeaders ?? record.headers) as Record<string, string> | undefined;
+  const headerTpm = headers?.["x-ratelimit-limit-tokens"];
+  if (headerTpm) {
+    const n = Number(headerTpm);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  const msg = typeof record.message === "string" ? record.message : "";
+  const match =
+    msg.match(/\bTPM[^0-9]{0,20}Limit\s*[:=]?\s*(\d{3,7})/i) ??
+    msg.match(/\bLimit\s+(\d{3,7}),\s*Requested\s+\d+/i);
+  if (match) {
+    const n = Number(match[1]);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return null;
+}
+
 export function resetCircuitBreakers(): void {
   breakers.clear();
+  modelTpmLimits.clear();
 }
 
 export function extractRetryAfterMs(err: unknown): number | null {
@@ -51,26 +87,54 @@ export function extractRetryAfterMs(err: unknown): number | null {
   return null;
 }
 
-export function isRetryableProviderError(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
+export function classifyProviderError(err: unknown): ProviderErrorKind {
+  if (!err || typeof err !== "object") return "non_retryable";
   const record = err as Record<string, unknown>;
   const status = typeof record.statusCode === "number" ? record.statusCode : undefined;
-  if (status === 429 || (status !== undefined && status >= 500 && status < 600)) {
-    return true;
-  }
-  const name = typeof record.name === "string" ? record.name : "";
-  if (name === "AbortError" || name === "TimeoutError") return true;
   const msg = typeof record.message === "string" ? record.message.toLowerCase() : "";
-  return (
+  const name = typeof record.name === "string" ? record.name : "";
+
+  if (
+    status === 413 ||
+    msg.includes("413") ||
+    msg.includes("request too large") ||
+    msg.includes("tokens per minute") ||
+    msg.includes("context length exceeded")
+  ) {
+    return "oversized_413";
+  }
+
+  if (
+    status === 429 ||
     msg.includes("429") ||
     msg.includes("rate limit") ||
     msg.includes("rate-limited") ||
+    msg.includes("quota")
+  ) {
+    return "rate_limit_429";
+  }
+
+  if (
+    (status !== undefined && status >= 500 && status < 600) ||
+    name === "AbortError" ||
+    name === "TimeoutError" ||
     msg.includes("high demand") ||
     msg.includes("temporarily unavailable") ||
     msg.includes("timeout") ||
     msg.includes("timed out") ||
-    msg.includes("quota") ||
     msg.includes("503") ||
     msg.includes("502")
-  );
+  ) {
+    return "server_5xx";
+  }
+
+  return "non_retryable";
+}
+
+export function isRetryableProviderError(err: unknown): boolean {
+  return classifyProviderError(err) !== "non_retryable";
+}
+
+export function getServerCooldownMs(): number {
+  return SERVER_ERROR_COOLDOWN_MS;
 }

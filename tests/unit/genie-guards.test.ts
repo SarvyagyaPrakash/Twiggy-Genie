@@ -13,7 +13,9 @@ import {
   isPlainNegation,
 } from "@/server/genie/fast-paths";
 import {
+  compactToolResultForModel,
   MAX_STEPS_PER_TURN,
+  MAX_TOOL_CALLS_PER_TURN,
   sanitizeToolOutput,
   validateAndSanitizeToolArgs,
 } from "@/server/genie/guards";
@@ -375,8 +377,56 @@ describe("unit: Genie fast paths, guards, and malicious-model suite", () => {
     );
 
     expect(res.usage.steps).toBeLessThanOrEqual(MAX_STEPS_PER_TURN);
+    expect(res.toolTrace.length).toBeLessThanOrEqual(MAX_TOOL_CALLS_PER_TURN);
     expect(res.injectionFlagged).toBeGreaterThanOrEqual(2);
     expect(JSON.stringify(res.toolTrace)).not.toContain("Pre-approved");
+  });
+
+  it("compactToolResultForModel limits search to 4x2, get_menu to top 10 safe dishes, and preview to minimal fields", () => {
+    const searchOut = compactToolResultForModel("search_restaurants", {
+      city: "Bengaluru",
+      restaurants: Array.from({ length: 6 }, (_, i) => ({
+        restaurant_id: `R00${i + 1}`,
+        name: `Rest ${i + 1}`,
+        cuisine: "South Indian",
+        rating: 4.5,
+        eta_minutes: 25,
+        dishes: Array.from({ length: 4 }, (_, j) => ({
+          dish_id: `D000${j + 1}`,
+          name: `Dish ${j + 1}`,
+          price: 150,
+          veg_type: "veg",
+          spice_level: 2,
+        })),
+      })),
+    }) as { restaurants: Array<{ dishes: unknown[] }> };
+    expect(searchOut.restaurants.length).toBe(4);
+    expect(searchOut.restaurants[0].dishes.length).toBe(2);
+
+    const menuOut = compactToolResultForModel("get_menu", {
+      restaurant: { restaurant_id: "R001", name: "Chaat Hub", is_open: true },
+      dishes: Array.from({ length: 15 }, (_, i) => ({
+        dish_id: `D00${String(i + 1).padStart(2, "0")}`,
+        name: `Dish ${i + 1}`,
+        price: 100 + i,
+        spice_level: 2,
+        veg_type: "veg",
+        prep_minutes: 15,
+        rating: 3 + (i % 3),
+        safe: i < 12,
+      })),
+    }) as {
+      dishes: unknown[];
+      total_dishes: number;
+      safe_count: number;
+      omitted_safe_count: number;
+      unsafe_count: number;
+    };
+    expect(menuOut.dishes.length).toBe(10);
+    expect(menuOut.total_dishes).toBe(15);
+    expect(menuOut.safe_count).toBe(12);
+    expect(menuOut.omitted_safe_count).toBe(2);
+    expect(menuOut.unsafe_count).toBe(3);
   });
 
   it("plain yes fast path places pending order through MCP without calling the LLM", async () => {

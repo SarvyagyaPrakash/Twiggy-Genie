@@ -200,7 +200,10 @@ export default function GeniePage() {
         const errJson = (await res.json().catch(() => ({}))) as {
           error?: { code?: string; message?: string };
         };
-        if (res.status === 429 && errJson.error?.code === "QUOTA_EXHAUSTED") {
+        if (
+          (res.status === 429 && errJson.error?.code === "QUOTA_EXHAUSTED") ||
+          (res.status === 503 && errJson.error?.code === "GENIE_BUSY")
+        ) {
           setQuotaExhausted(true);
           setShowQuickOrder(true);
         }

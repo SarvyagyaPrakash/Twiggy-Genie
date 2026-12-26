@@ -8,11 +8,22 @@ export function ok<T>(data: T, status = 200) {
 
 export function handleApiError(err: unknown) {
   if (err instanceof AppError) {
+    const extra =
+      err.code === "GENIE_BUSY"
+        ? {
+            retry_after_seconds:
+              typeof err.details?.retry_after_seconds === "number"
+                ? err.details.retry_after_seconds
+                : 60,
+            quick_order: true,
+          }
+        : {};
     return NextResponse.json(
       {
         error: {
           code: err.code,
           message: err.message,
+          ...extra,
           details: err.details,
         },
       },

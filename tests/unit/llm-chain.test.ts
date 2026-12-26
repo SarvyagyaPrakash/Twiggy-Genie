@@ -68,4 +68,62 @@ describe("unit: LLM provider chain, circuit breaker, and mock guard", () => {
     const cost = estimateListCostUsd(DEFAULT_PROVIDER_CHAIN[0], 2000, 500);
     expect(cost).toBeCloseTo(0.0004, 6);
   });
+
+  it("skips models whose TPM limit is below estimated prompt tokens and handles 413 vs 503 GENIE_BUSY", async () => {
+    const candidates = [
+      { ...DEFAULT_PROVIDER_CHAIN[1], defaultTpmLimit: 8000 }, // groq 8k TPM
+      { ...DEFAULT_PROVIDER_CHAIN[0], defaultTpmLimit: 250000 }, // gemini 250k TPM
+    ];
+    const called: string[] = [];
+
+    const ok = await runWithProviderFailover(
+      candidates,
+      async (spec, model) => {
+        called.push(spec.model);
+        return generateText({ model, prompt: "hi" });
+      },
+      () => createScriptedMockModel([() => mockTextResult("handled big prompt")]),
+      10_000
+    );
+    expect(called).toEqual([candidates[1].model]);
+    expect(ok.failovers).toBe(1);
+
+    // Exhausted providers return 503 GENIE_BUSY with quick_order: true
+    await expect(
+      runWithProviderFailover(
+        [candidates[1]],
+        async () => {
+          throw Object.assign(new Error("429 rate limit"), { statusCode: 429 });
+        },
+        () => createScriptedMockModel([() => mockTextResult("unreachable")]),
+        2000
+      )
+    ).rejects.toMatchObject({
+      status: 503,
+      code: "GENIE_BUSY",
+      details: { quick_order: true },
+    });
+
+    // 413 records TPM limit without tripping 60s breaker
+    resetCircuitBreakers();
+    const c413 = [
+      { ...DEFAULT_PROVIDER_CHAIN[0], defaultTpmLimit: 250000 },
+      { ...DEFAULT_PROVIDER_CHAIN[4], defaultTpmLimit: 250000 },
+    ];
+    const res413 = await runWithProviderFailover(
+      c413,
+      async (spec, model) => {
+        if (spec.model === c413[0].model) {
+          throw Object.assign(new Error("Request too large. Limit 6000, Requested 7500"), {
+            statusCode: 413,
+          });
+        }
+        return generateText({ model, prompt: "hi" });
+      },
+      () => createScriptedMockModel([() => mockTextResult("ok after 413")]),
+      7500
+    );
+    expect(res413.spec.model).toBe(c413[1].model);
+    expect(isCircuitOpen(c413[0].provider, c413[0].model)).toBe(false);
+  });
 });

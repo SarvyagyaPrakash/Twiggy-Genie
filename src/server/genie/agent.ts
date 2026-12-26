@@ -626,11 +626,40 @@ export async function runGenieTurn(
       ? [{ provider: "mock", model: "test-mock", listInputUsdPer1M: 0, listOutputUsdPer1M: 0 }]
       : resolveProviderChain(input.providerFilter ?? "auto");
 
-    const failover = await runWithProviderFailover(
-      candidates,
-      invokeModel,
-      deps?.model ? () => deps.model! : undefined
+    const estPromptTokens = Math.ceil(
+      (system.length + JSON.stringify(messages).length + Object.keys(guardedTools).length * 900) / 4
     );
+
+    let failover;
+    try {
+      failover = await runWithProviderFailover(
+        candidates,
+        invokeModel,
+        deps?.model ? () => deps.model! : undefined,
+        estPromptTokens
+      );
+    } catch (err) {
+      if (err instanceof AppError && err.code === "GENIE_BUSY" && !deps?.skipDbLog) {
+        void recordLlmRun(
+          input.profile.userId,
+          input.conversationId,
+          {
+            provider: "chain",
+            model: "exhausted",
+            promptTokens: 0,
+            completionTokens: 0,
+            steps: 0,
+            toolCalls: toolTrace.length,
+            durationMs: Math.round(performance.now() - turnStart),
+            failovers: candidates.length,
+            estimatedCostUsd: 0,
+          },
+          false,
+          "PROVIDERS_EXHAUSTED"
+        );
+      }
+      throw err;
+    }
 
     const promptTokens = failover.result.totalUsage?.inputTokens ?? 0;
     const completionTokens = failover.result.totalUsage?.outputTokens ?? 0;

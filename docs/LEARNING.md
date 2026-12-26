@@ -607,3 +607,12 @@
      Whisper's `language=hi` decoder favors Devanagari script even when seeded with a Roman-script prompt; adding `transliterateDevanagariToRoman()` with a food/Hinglish word map + syllable fallback normalizes it cleanly into Roman Hinglish so our fast-paths and search match consistently.
   2. _What happens when Groq Whisper hits its free-tier 100 RPD limit or fails?_
      `shouldFallbackFromWhisper()` switches `VoiceBar` automatically to browser `SpeechRecognition` (if supported) and then to typing, while `voice_rate_events` caps individual users in Postgres (`10` guests / `20` users per 15 min) without storing audio or transcripts.
+
+## Final Fix Round STEP 2 — Token diet, 8-tool cap, and 503 GENIE_BUSY
+
+- **What:** Added `scripts/token-breakdown.ts` to measure prompt tokens per step; shortened tool descriptions and the system prompt (`279 → 139` tokens), trimmed history to 6 messages (summarizing older turns), compacted `search_restaurants` (`4×2`), `get_menu` (top 10 safe open dishes + counts), cart, and `preview_order` results for the model; capped turns at `8` tool calls (`MAX_TOOL_CALLS_PER_TURN`); added TPM pre-flight skipping and `413`/`429` vs `5xx` handling in `circuit.ts`/`chain.ts`; and returned `503 GENIE_BUSY` (`retry_after_seconds`, `quick_order: true`, logged as `PROVIDERS_EXHAUSTED`) to open Quick Order in the UI.
+- **Why:** In the 8-intent live eval, 6 turns burned `65,464` prompt tokens (~`10,910` per turn) and triggered `5` failovers + `INTERNAL_ERROR` on `#35` when free-tier models hit `8k` TPM limits, while `#8` spiraled to `17` tool calls.
+- **How it works:** `compactToolResultForModel()` shrinks what the LLM sees without removing any fields from the UI or database, `token-breakdown.ts` drops from `6,879` total (`1,720` avg) to `5,589` total (`1,397` avg, `1,749` max) across a 4-step order, and `runWithProviderFailover()` skips models whose cached/default TPM is smaller than the request before throwing `503 GENIE_BUSY`.
+- **How I can check it:** Run `npx tsx scripts/token-breakdown.ts`, `npm run test:unit`, and `npm test`.
+- **1 question a judge might ask:** _Why did `promptTokens` reach ~10,900 per turn when a single call was ~1,700 tokens?_
+  Vercel AI SDK sums input tokens across every tool-calling step inside one `generateText()` turn, so cutting tool results, history, and capping turns at 8 tool calls shrinks every step's compound prompt cost.
