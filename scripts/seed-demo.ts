@@ -99,6 +99,23 @@ const DEMO_USERS = [
 ];
 
 async function main() {
+  const dryRun = process.argv.includes("--dry-run");
+  if (dryRun) {
+    const plan = DEMO_USERS.map((u) => ({
+      email: u.email,
+      city: u.city,
+      diet: u.diet,
+      allergens: u.allergens,
+      ordersToInsertIfNoneDelivered: u.pastOrders.map((o) => ({
+        restaurantId: o.restaurantId,
+        daysAgo: o.daysAgo,
+        items: o.items.map((i) => `${i.name} x${i.quantity} (₹${i.price})`),
+      })),
+    }));
+    console.log(JSON.stringify({ dryRun: true, demoUsers: plan }, null, 2));
+    return;
+  }
+
   const db = getDb();
   const passwordHash = await hashPassword(DEMO_PASSWORD);
   const seededEmails: string[] = [];
