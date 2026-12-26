@@ -11,18 +11,19 @@ flowchart TB
 
   subgraph NextApp["Next.js App Router (Vercel sin1)"]
     ChatAPI["POST /api/genie/chat + /confirm<br/>(SSE + JSON, Daily Caps)"]
-    RestAPI["Commerce, Table, Auth & Suggestions APIs<br/>(/api/restaurants, /cart, /orders, /tables, /t, /suggestions)"]
+    RestAPI["Commerce, Table, Auth, Voice & Suggestions APIs<br/>(/api/restaurants, /cart, /orders, /tables, /t, /voice/transcribe, /suggestions)"]
     StreamAPI["GET /api/orders/:id/stream<br/>(SSE + Last-Event-ID)"]
     Agent["Genie Agent Core<br/>(fast-paths, state-aware tools, guards.ts)"]
     LocalTools["Local Genie Tools<br/>(recall_usual, get_suggestions, start_table, table_status)"]
     McpEndpoint["/mcp Stateless Streamable HTTP<br/>(mcp-handler, 12 Tools, Bearer Auth)"]
-    Services["Business Services<br/>(catalog, cart, orders, tables, memory, suggestions, simulator)"]
+    Services["Business Services<br/>(catalog, cart, orders, tables, memory, suggestions, voice, simulator)"]
     Safety["Pure SafeTable Engine<br/>(diet, 7 allergens, stricter-wins, money, city, eta, table)"]
   end
 
   Providers["LLM Failover Chain (Circuit Breaker)<br/>Google Gemini -> Groq -> OpenRouter"]
+  GroqWhisper["Groq Whisper API<br/>(whisper-large-v3-turbo, no storage)"]
   OpenMeteo["Open-Meteo Weather API<br/>(30m cache, 3s timeout)"]
-  DB["Neon Postgres (21 Tables, Drizzle + Pool)"]
+  DB["Neon Postgres (22 Tables, Drizzle + Pool)"]
 
   Browser --> ChatAPI
   Browser --> RestAPI
@@ -38,16 +39,17 @@ flowchart TB
   StreamAPI --> Services
   Services --> Safety
   Services --> DB
+  Services --> GroqWhisper
   Services --> OpenMeteo
 ```
 
 ---
 
-## Data Model (`21` Tables)
+## Data Model (`22` Tables)
 
-Defined in `src/server/db/schema.ts` across migrations `0000`–`0005`:
+Defined in `src/server/db/schema.ts` across migrations `0000`–`0006`:
 
-- **Identity & Access:** `users` (`is_eval`, `is_demo` guest flag), `profiles` (`diet`, `allergens`, `city`, `default_budget`, `address_line`), `tokens` (HMAC-SHA256 hashed, `session`/`bearer`, `label`, `last_used_at`, `revoked_at`), `login_attempts` (DB rate limiting).
+- **Identity & Access:** `users` (`is_eval`, `is_demo` guest flag), `profiles` (`diet`, `allergens`, `city`, `default_budget`, `address_line`), `tokens` (HMAC-SHA256 hashed, `session`/`bearer`, `label`, `last_used_at`, `revoked_at`), `login_attempts` (DB rate limiting), `voice_rate_events` (timestamp-only DB rate limiting for `POST /api/voice/transcribe`).
 - **Catalog:** `restaurants` (`R001`–`R120`, `description` never selected/returned), `dishes` (`D0001`–`D3000`, `veg_type`, `jain_friendly`, `spice_level`, `allergens`, `price`).
 - **Cart & Group Table Mode:** `carts` (`1:1` per user), `tables` (`host_user_id`, `join_token_hash`, `status`: `open`/`closed`/`ordered`, 24h `expires_at`), `table_members` (`table_id`, `kind`: `host`/`guest`, `removed_at`, `join_token_hash`), `table_rate_events` (`join`/`add` DB rate limits), `cart_items` (partial unique indexes for shared vs. personal lines).
 - **Confirmed Ordering & Lifecycle:** `confirmations` (HMAC-hashed 32-byte token, SHA-256 `cart_hash`, 10-minute expiry, `used_at`), `orders` (`safety_receipt` JSONB, `address_snapshot`), `order_items`, `order_events`.
@@ -119,6 +121,8 @@ flowchart LR
   Table share links (`/t/<token>`) use 32-byte random tokens stored hashed with a 24h TTL. Guests authenticate per table via an `HttpOnly; SameSite=Lax` cookie, can only change items where `item.eater_id === member.id`, are capped at `8` members and `20` items per member, and trigger a conflict re-check across shared and personal items whenever restrictions change.
 - **Open-Meteo weather with graceful fallback:**  
   City center coordinates come from average restaurant coordinates per city. Weather fetches time out at `3s` and cache for `30m`; failures fall back silently to IST time-of-day rules.
+- **Optional Groq Whisper voice STT with browser fallback:**  
+  `VoiceBar` records up to 20s / 1 MB via `MediaRecorder` (selecting `audio/webm;codecs=opus` on Chrome, `audio/mp4` on Safari, `audio/ogg;codecs=opus` on Firefox) and posts multipart audio to `POST /api/voice/transcribe` (session cookie or guest session + `Origin` check + DB rate limit in `voice_rate_events`). The server calls Groq's free-tier `whisper-large-v3-turbo` (`100` RPD / `10` RPM) with `language` (`en` or `hi`), a Roman-script Hinglish bias prompt, and `transliterateDevanagariToRoman()` when Hindi returns in Devanagari. Audio and transcripts are never stored or logged, transcripts pause for 1.5s with a cancel button before sending, and failures/rate-limits fall back automatically to browser `SpeechRecognition` and then typing.
 - **Shared SafeTable rules (unchanged from Parts 1 & 2):**  
   Display-only `open_hours`, city alias normalization + `UNSERVED_CITY` for human signup/profile vs. lenient eval tokens, integer rupee totals, stateless timestamp-based order simulator + 50s SSE streams with `Last-Event-ID`, strict explicit-column selects hiding `restaurants.description`, and dual `Origin`-checked cookie / Bearer auth.
 
@@ -127,6 +131,6 @@ flowchart LR
 ## Security Model & Known Limits
 
 - **No XSS / Injection Execution:** React auto-escapes all chat, dish, and guest text (`0` `dangerouslySetInnerHTML` usages); `sanitizeToolOutput()` strips prompt-injection strings and `description` fields from tool output before it enters model context; `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Permissions-Policy: microphone=(self)` are enforced via `next.config.ts`.
-- **Bundle & Log Hygiene:** `.next/static/` scans clean (`0` server secrets); `mcp_call_log`, table logs, and error responses never log database URLs, session/bearer/share tokens, or user addresses.
+- **Bundle & Log Hygiene:** `.next/static/` scans clean (`0` server secrets); `mcp_call_log`, `voice_rate_events`, table logs, and error responses never log or store database URLs, session/bearer/share tokens, voice audio, voice transcripts, or user addresses.
 - **IDOR Isolation:** Every `/api/orders/*`, `/api/cart/*`, `/api/genie/conversations/*`, `/api/tables/*`, and `/api/t/*/items` mutation checks resource ownership (`404` or `403`).
-- **Known Limits:** Free-tier circuit state is in-memory per serverless instance; Web Speech API input depends on browser support (Chrome/Edge yes, Firefox falls back to text); email uniqueness returns `409 EMAIL_TAKEN` on human signup; Pune and Delhi contain `0` Biryani dishes in the static catalog.
+- **Known Limits:** Free-tier circuit state is in-memory per serverless instance; Groq Whisper free tier caps at 100 RPD / 10 RPM and audio clips at 1 MB / 20s (sending audio to our server and Groq without storing it), falling back to browser Web Speech (Chrome/Edge) and typing; email uniqueness returns `409 EMAIL_TAKEN` on human signup; Pune and Delhi contain `0` Biryani dishes in the static catalog.

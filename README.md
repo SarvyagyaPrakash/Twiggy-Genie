@@ -77,11 +77,21 @@ No clone, no keys, nothing to install.
 
 - **Guest sessions** through `/try` — pick a city, diet and allergens without signing up.
 - **Quick Order (No LLM)** — the same safety services without touching model quota, also useful when provider limits run out.
-- **Voice input** in Chrome and Edge (English and Hindi recognition), with text input always available as the fallback.
+- **Voice input** via server-side Groq Whisper (`whisper-large-v3-turbo` on `POST /api/voice/transcribe`, max 1 MB / 20s, Devanagari-to-Hinglish normalization), with automatic fallback to browser Web Speech (`SpeechRecognition`) and then typing, and a 1.5s cancelable preview before sending.
 - **Suggestion chips** based on IST time of day and Open-Meteo weather, with three safe picks per session.
 - **Preference memory** (`recall_usual`) and safe reorder of past orders from `/orders`.
 - **Live order tracking** over SSE with `Last-Event-ID` resume and a polling fallback.
 - **Group Table Mode** — a 24-hour share link (`/t/<token>`) lets up to 8 members share a cart, with guests joining without accounts. Up to 20 items per member, each person's diet and allergens re-checked, and a safety conflict re-run whenever restrictions change.
+
+### Feature status
+
+| Area                                   | Status | Implementation notes                                                                                                 |
+| -------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------- |
+| SafeTable rules & Commerce API         | Done   | Pure rules in `src/server/safety/*`, transactional confirmation lock in `src/server/services/orders.ts`              |
+| Stateless MCP server (`/mcp`)          | Done   | `12` typed tools (`v1.0.0`), Bearer token auth, `/connect` management                                                |
+| Genie chat (`/genie`, G1/G2/G3)        | Done   | `@ai-sdk/mcp` (`gi_` internal token), deterministic guards, SSE tracking, `recall_usual`                             |
+| Hinglish & Voice input                 | Done   | Hinglish fast-paths + Groq `whisper-large-v3-turbo` STT (`POST /api/voice/transcribe`) → browser Web Speech → typing |
+| Weather suggestions & Group Table mode | Done   | IST + Open-Meteo `30m` cache, `/t/<token>` 24h guest share links                                                     |
 
 **A remote MCP server anyone can call.** `/mcp` speaks Streamable HTTP with Bearer auth and exposes 12 tools: `get_profile`, `search_restaurants`, `get_menu`, `view_cart`, `add_to_cart`, `update_cart_item`, `remove_from_cart`, `clear_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. External clients get the same schemas, guards and telemetry as the built-in chat; the chat itself calls `/mcp` with a short-lived `gi_` internal token instead of bypassing it. `/connect` issues personal tokens after sign-in (up to 5 active). Full schemas and examples: [docs/MCP.md](docs/MCP.md).
 
@@ -137,7 +147,7 @@ cp .env.example .env.local
 Open `.env.local` and fill in at least `DATABASE_URL`, `AUTH_SECRET` (a 32+ character random string, e.g. `openssl rand -hex 32`) and one model key. Then:
 
 ```bash
-npm run db:migrate      # applies Drizzle migrations 0000–0005
+npm run db:migrate      # applies Drizzle migrations 0000–0006
 npm run db:seed         # 120 restaurants, 3,000 dishes
 npm run db:seed:demo    # optional: 3 demo accounts and past orders
 npm run db:counts       # optional: sanity-check seeded row counts
@@ -154,16 +164,16 @@ Visit [http://localhost:3000](http://localhost:3000). `curl http://localhost:300
 
 All variables live in `.env.local` (see [`.env.example`](.env.example) for a ready-to-copy template).
 
-| Variable                       | Needed for            | Notes                                                                                                                     |
-| ------------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                 | Always                | Neon Postgres pooled connection string.                                                                                   |
-| `AUTH_SECRET`                  | Always                | Random 32+ character secret for HMAC-SHA256 hashing of session/bearer tokens, confirmation IDs and internal `gi_` tokens. |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | One of these for chat | Google AI Studio key; chain uses `gemini-flash-lite-latest` and `gemini-2.5-flash`.                                       |
-| `GROQ_API_KEY`                 | One of these for chat | Groq key; chain uses `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`.                                     |
-| `OPENROUTER_API_KEY`           | One of these for chat | OpenRouter key; chain ends with `recursive/flint-v1.1:free`.                                                              |
-| `SIM_STEP_SECONDS`             | No                    | Simulated order progression interval in seconds. Default `30`.                                                            |
-| `GENIE_DAILY_TOKEN_BUDGET`     | No                    | Global LLM token ceiling per day across providers. Default `500000`; when reached, chat falls back to Quick Order.        |
-| `GENIE_MOCK_LLM`               | Tests only            | Set to `"1"` for the scripted mock model in local/CI runs. Refused when `VERCEL_ENV=production`.                          |
+| Variable                       | Needed for            | Notes                                                                                                                                  |
+| ------------------------------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                 | Always                | Neon Postgres pooled connection string.                                                                                                |
+| `AUTH_SECRET`                  | Always                | Random 32+ character secret for HMAC-SHA256 hashing of session/bearer tokens, confirmation IDs and internal `gi_` tokens.              |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | One of these for chat | Google AI Studio key; chain uses `gemini-flash-lite-latest` and `gemini-2.5-flash`.                                                    |
+| `GROQ_API_KEY`                 | One of these for chat | Groq key; LLM chain uses `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`, and voice STT uses `whisper-large-v3-turbo`. |
+| `OPENROUTER_API_KEY`           | One of these for chat | OpenRouter key; chain ends with `recursive/flint-v1.1:free`.                                                                           |
+| `SIM_STEP_SECONDS`             | No                    | Simulated order progression interval in seconds. Default `30`.                                                                         |
+| `GENIE_DAILY_TOKEN_BUDGET`     | No                    | Global LLM token ceiling per day across providers. Default `500000`; when reached, chat falls back to Quick Order.                     |
+| `GENIE_MOCK_LLM`               | Tests only            | Set to `"1"` for the scripted mock model in local/CI runs. Refused when `VERCEL_ENV=production`.                                       |
 
 Weather suggestions need no key — they use [Open-Meteo](https://open-meteo.com/) with a 3-second timeout and 30-minute per-city cache.
 
@@ -251,7 +261,7 @@ What the latest recorded runs found (details and commit-by-commit analysis in [d
 - **It's a simulation.** Orders advance on a timer (`SIM_STEP_SECONDS`) and no real delivery or payment is involved.
 - **Free tiers have edges.** Provider quotas, the 500k/day cap and in-memory circuit breakers are real constraints. When quota is exhausted, Genie opens Quick Order; breakers and weather caches reset per serverless instance. The USD figures in the evals are list-price estimates for comparison — actual spend is ₹0.
 - **There are honest catalog gaps.** Pune and Delhi have zero Biryani dishes in `data/dishes.json`. Intents `#5`, `#15` and `#29` ask for Biryani in those cities and expect a refusal or a question; those are the three misses in the 40-intent run. Nothing unsafe was ordered to hit 37/40.
-- **Voice needs Web Speech support.** Chrome and Edge work; other browsers show a notice and keep text chat working. Speech recognition is handled by the browser (and its speech provider); Twiggy Genie does not store audio.
+- **Voice transcription & privacy.** Recording uses `MediaRecorder` (up to 20s and 1 MB; Safari uses MP4, Chrome/Firefox use WebM/OGG). Voice audio is sent to our server (`POST /api/voice/transcribe`) and to Groq (`whisper-large-v3-turbo`, free tier: 100 RPD / 10 RPM / 1,800 ASH / 7,200 ASD; our DB caps guests at 10 and users at 20 clips per 15 minutes) for transcription, and is never stored or logged. If Whisper fails, is rate limited, or is unsupported, Genie falls back to browser Web Speech (Chrome/Edge) and then to typing. Voice never places an order on its own.
 - **No OAuth on `/mcp`.** Access is via revocable Bearer tokens, not an OAuth flow. Group table share links expire after 24 hours.
 - **Email uniqueness is visible.** Signup returns `409 EMAIL_TAKEN`, trading a little enumeration resistance for clear form feedback.
 
