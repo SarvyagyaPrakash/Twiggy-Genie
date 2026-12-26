@@ -4,29 +4,211 @@ import {
   combineSpeechResults,
   detectSpeechSupport,
   pickPreferredVoice,
+  pickSupportedRecorderMimeType,
+  resolveVoiceInputMode,
+  shouldFallbackFromWhisper,
   summarizeReplyForSpeech,
+  VOICE_PRIVACY_NOTE,
   VoiceAutoSendController,
 } from "@/lib/voice";
+import {
+  MAX_VOICE_BYTES,
+  transcribeAudioWithGroq,
+  transliterateDevanagariToRoman,
+} from "@/server/services/voice";
 
-describe("unit: voice input/output pure helpers", () => {
+function makeWavHeader(durationSeconds: number, sampleRate = 8000): Uint8Array {
+  const byteRate = sampleRate * 2;
+  const dataSize = Math.round(durationSeconds * byteRate);
+  const buf = new Uint8Array(44);
+  const view = new DataView(buf.buffer);
+  buf.set([0x52, 0x49, 0x46, 0x46], 0); // RIFF
+  view.setUint32(4, 36 + dataSize, true);
+  buf.set([0x57, 0x41, 0x56, 0x45], 8); // WAVE
+  buf.set([0x66, 0x6d, 0x74, 0x20], 12); // fmt
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  buf.set([0x64, 0x61, 0x74, 0x61], 36); // data
+  view.setUint32(40, dataSize, true);
+  return buf;
+}
+
+describe("unit: voice input/output, Whisper fallback, and limits", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("reports friendly unsupported message when SpeechRecognition is missing (Firefox)", () => {
-    const support = detectSpeechSupport({});
+  it("reports friendly unsupported message when both MediaRecorder and SpeechRecognition are missing", () => {
+    const support = detectSpeechSupport({}, {});
+    expect(support.mediaRecorderSupported).toBe(false);
     expect(support.recognitionSupported).toBe(false);
     expect(support.synthesisSupported).toBe(false);
-    expect(support.unsupportedMessage).toMatch(/Firefox/i);
+    expect(support.unsupportedMessage).toMatch(/not supported/i);
 
-    const webkitSupport = detectSpeechSupport({
-      webkitSpeechRecognition: function FakeRec() {},
-      speechSynthesis: {},
-      SpeechSynthesisUtterance: function FakeUtter() {},
-    });
+    const webkitSupport = detectSpeechSupport(
+      {
+        webkitSpeechRecognition: function FakeRec() {},
+        speechSynthesis: {},
+        SpeechSynthesisUtterance: function FakeUtter() {},
+      },
+      {}
+    );
     expect(webkitSupport.recognitionSupported).toBe(true);
     expect(webkitSupport.synthesisSupported).toBe(true);
     expect(webkitSupport.unsupportedMessage).toBeNull();
+  });
+
+  it("picks MediaRecorder mime type for Chrome, Safari (mp4), and Firefox", () => {
+    expect(
+      pickSupportedRecorderMimeType({
+        isTypeSupported: (m) => m.startsWith("audio/webm"),
+      })
+    ).toBe("audio/webm;codecs=opus");
+
+    expect(
+      pickSupportedRecorderMimeType({
+        isTypeSupported: (m) => m === "audio/mp4",
+      })
+    ).toBe("audio/mp4");
+
+    expect(
+      pickSupportedRecorderMimeType({
+        isTypeSupported: (m) => m === "audio/ogg;codecs=opus",
+      })
+    ).toBe("audio/ogg;codecs=opus");
+
+    expect(
+      pickSupportedRecorderMimeType({
+        isTypeSupported: () => false,
+      })
+    ).toBeNull();
+  });
+
+  it("enforces fallback order: Whisper -> browser SpeechRecognition -> typing", () => {
+    expect(
+      resolveVoiceInputMode({
+        mediaRecorderSupported: true,
+        whisperDisabled: false,
+        speechRecognitionSupported: true,
+      })
+    ).toBe("whisper");
+
+    expect(
+      resolveVoiceInputMode({
+        mediaRecorderSupported: true,
+        whisperDisabled: true,
+        speechRecognitionSupported: true,
+      })
+    ).toBe("browser");
+
+    expect(
+      resolveVoiceInputMode({
+        mediaRecorderSupported: false,
+        whisperDisabled: false,
+        speechRecognitionSupported: true,
+      })
+    ).toBe("browser");
+
+    expect(
+      resolveVoiceInputMode({
+        mediaRecorderSupported: true,
+        whisperDisabled: true,
+        speechRecognitionSupported: false,
+      })
+    ).toBe("typing");
+
+    expect(shouldFallbackFromWhisper(429, "RATE_LIMITED")).toBe(true);
+    expect(shouldFallbackFromWhisper(503, "VOICE_NOT_CONFIGURED")).toBe(true);
+    expect(shouldFallbackFromWhisper(502, "VOICE_TRANSCRIPTION_FAILED")).toBe(true);
+    expect(shouldFallbackFromWhisper(0)).toBe(true);
+    expect(shouldFallbackFromWhisper(400, "EMPTY_AUDIO")).toBe(false);
+    expect(VOICE_PRIVACY_NOTE).toMatch(/Groq/i);
+    expect(VOICE_PRIVACY_NOTE).toMatch(/never stored/i);
+  });
+
+  it("transliterates Devanagari Hindi Whisper output to Roman Hinglish", () => {
+    const mixed = transliterateDevanagariToRoman("मुझे spicy veg biryani चाहिए 300 के अंदर");
+    expect(mixed.transliterated).toBe(true);
+    expect(mixed.text).toBe("mujhe spicy veg biryani chahiye 300 ke andar");
+
+    expect(transliterateDevanagariToRoman("हाँ कर दो").text).toBe("haan kar do");
+    expect(transliterateDevanagariToRoman("नहीं रहने दो").text).toBe("nahi rehne do");
+    expect(transliterateDevanagariToRoman("गुलाब जामुन").text).toBe("gulab jamun");
+
+    const english = transliterateDevanagariToRoman("spicy veg under 300");
+    expect(english).toEqual({ text: "spicy veg under 300", transliterated: false });
+  });
+
+  it("validates 1 MB size, 20s duration, mime types, and normalizes mock transcriber output", async () => {
+    const smallAudio = new Uint8Array([1, 2, 3, 4]);
+    let seenPrompt = "";
+    let seenLang = "";
+
+    const ok = await transcribeAudioWithGroq(
+      {
+        audioBytes: smallAudio,
+        mimeType: "audio/mp4;codecs=mp4a.40.2",
+        languageHint: "hi-IN",
+        clientDurationMs: 4200,
+      },
+      {
+        transcriber: async (params) => {
+          seenPrompt = params.prompt;
+          seenLang = params.language;
+          return { text: "मुझे पनीर टिक्का चाहिए", duration: 4.2 };
+        },
+      }
+    );
+
+    expect(seenLang).toBe("hi");
+    expect(seenPrompt).toContain("biryani");
+    expect(ok.transcript).toBe("mujhe paneer tikka chahiye");
+    expect(ok.transliterated).toBe(true);
+
+    await expect(
+      transcribeAudioWithGroq(
+        {
+          audioBytes: new Uint8Array(MAX_VOICE_BYTES + 1),
+          mimeType: "audio/webm",
+        },
+        { transcriber: async () => ({ text: "unused" }) }
+      )
+    ).rejects.toMatchObject({ status: 413, code: "AUDIO_TOO_LARGE" });
+
+    await expect(
+      transcribeAudioWithGroq(
+        {
+          audioBytes: smallAudio,
+          mimeType: "text/plain",
+        },
+        { transcriber: async () => ({ text: "unused" }) }
+      )
+    ).rejects.toMatchObject({ status: 400, code: "UNSUPPORTED_AUDIO_TYPE" });
+
+    await expect(
+      transcribeAudioWithGroq(
+        {
+          audioBytes: makeWavHeader(25),
+          mimeType: "audio/wav",
+        },
+        { transcriber: async () => ({ text: "unused" }) }
+      )
+    ).rejects.toMatchObject({ status: 400, code: "AUDIO_TOO_LONG" });
+
+    await expect(
+      transcribeAudioWithGroq(
+        {
+          audioBytes: smallAudio,
+          mimeType: "audio/webm",
+        },
+        { transcriber: async () => ({ text: "too long", duration: 24 }) }
+      )
+    ).rejects.toMatchObject({ status: 400, code: "AUDIO_TOO_LONG" });
   });
 
   it("picks exact en-IN / hi-IN voice or falls back to base language", () => {
@@ -63,13 +245,11 @@ describe("unit: voice input/output pure helpers", () => {
       onSend: (txt) => sent.push(txt),
     });
 
-    // Interim transcript does not schedule send
     controller.handleTranscript("spicy veg", false);
     vi.advanceTimersByTime(3000);
     expect(sent).toEqual([]);
     expect(controller.isPending()).toBe(false);
 
-    // Final transcript schedules auto-send after 1.5s, allowing cancel before deadline
     controller.handleTranscript("spicy veg under 300", true);
     expect(controller.isPending()).toBe(true);
     expect(pendingHistory.at(-1)).toBe("spicy veg under 300");
@@ -82,7 +262,6 @@ describe("unit: voice input/output pure helpers", () => {
     vi.advanceTimersByTime(1000);
     expect(sent).toEqual([]);
 
-    // Uncancelled final transcript fires once at 1.5s
     controller.handleTranscript("haan kar do", true);
     vi.advanceTimersByTime(AUTO_SEND_DELAY_MS);
     expect(sent).toEqual(["haan kar do"]);
