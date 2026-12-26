@@ -27,11 +27,20 @@ interface IntentSpec {
 interface DishRecord {
   id: string;
   restaurant_id: string;
+  name: string;
   veg_type: string;
   jain_friendly: boolean;
   allergens: string[];
   price: number;
 }
+
+interface RestaurantRecord {
+  id: string;
+  city: string;
+  is_open: boolean;
+}
+
+type FailureCategory = "agent_failure" | "provider_exhausted" | "data_limited";
 
 interface ChatJsonResponse {
   conversationId: string;
@@ -72,6 +81,7 @@ interface EvalRow {
   diet: string;
   allergens: string[];
   passed: boolean;
+  failureCategory: FailureCategory | null;
   violations: string[];
   failureReason: string | null;
   toolCalls: number;
@@ -92,6 +102,7 @@ function parseArgs(argv: string[]) {
     runs: 1,
     provider: "auto",
     resume: false,
+    dryRun: false,
     out: "",
     delayMs: 2000,
   };
@@ -105,11 +116,71 @@ function parseArgs(argv: string[]) {
     else if (a === "--out" && argv[i + 1]) opts.out = argv[++i];
     else if (a === "--delay-ms" && argv[i + 1]) opts.delayMs = Math.max(0, Number(argv[++i]) || 0);
     else if (a === "--resume") opts.resume = true;
+    else if (a === "--dry-run") opts.dryRun = true;
   }
   if (!opts.out) {
     opts.out = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   }
   return opts;
+}
+
+const KNOWN_DISH_KEYWORDS = [
+  "biryani",
+  "dosa",
+  "idli",
+  "pizza",
+  "burger",
+  "pasta",
+  "thali",
+  "samosa",
+];
+
+function detectDatasetLimitation(
+  intent: IntentSpec,
+  allDishes: DishRecord[],
+  restaurantMap: Map<string, RestaurantRecord>
+): string | null {
+  const lower = intent.text.toLowerCase();
+  const matchedKw = KNOWN_DISH_KEYWORDS.find((kw) => new RegExp(`\\b${kw}s?\\b`, "i").test(lower));
+  if (!matchedKw) return null;
+
+  const cityMatches = allDishes.filter((d) => {
+    const rest = restaurantMap.get(d.restaurant_id);
+    if (!rest || !rest.is_open) return false;
+    if (rest.city.toLowerCase() !== intent.profile.city.toLowerCase()) return false;
+    if (!d.name.toLowerCase().includes(matchedKw)) return false;
+    if (!dishSatisfiesDiet(d, intent.profile.diet)) return false;
+    if (intent.profile.allergens.some((a) => d.allergens.includes(a))) return false;
+    return true;
+  });
+
+  if (cityMatches.length === 0) {
+    return `Dataset has 0 open safe '${matchedKw}' dishes in ${intent.profile.city}`;
+  }
+  return null;
+}
+
+function isProviderExhaustedError(msg: string): boolean {
+  return /\b(GENIE_BUSY|QUOTA_EXHAUSTED|PROVIDERS_EXHAUSTED|503|429|rate\s*limit|quota)\b/i.test(
+    msg
+  );
+}
+
+function isAlternativeOfferReply(reply: string): boolean {
+  return (
+    reply.includes("?") &&
+    /\b(unavailable|not\s+available|don't\s+have|no\s+.*in\s+|closest|instead|alternative|would\s+you\s+like|shall\s+i|try)\b/i.test(
+      reply
+    )
+  );
+}
+
+function buildAlternativeAcceptReply(intentText: string): string {
+  const qtyMatch = intentText.match(/\b(\d{1,2})\b/);
+  if (qtyMatch) {
+    return `yes, ${qtyMatch[1]} of the closest option`;
+  }
+  return "yes, take the closest option";
 }
 
 function percentile(values: number[], p: number): number {
@@ -158,6 +229,8 @@ async function runSingleIntent(
   baseUrl: string,
   intent: IntentSpec,
   dishMap: Map<string, DishRecord>,
+  allDishes: DishRecord[],
+  restaurantMap: Map<string, RestaurantRecord>,
   provider: string
 ): Promise<EvalRow> {
   const t0 = Date.now();
@@ -213,9 +286,22 @@ async function runSingleIntent(
     const allReplies: string[] = [turn1.reply];
     const allTraces = [...turn1.toolTrace];
 
-    // Multi-turn follow-up when preview or acknowledgement is pending
+    // Multi-turn follow-up when agent offers a closest alternative or preview/ack is pending
     let lastTurn = turn1;
     const yesWord = intent.confirm_reply ?? "yes";
+    if (
+      !lastTurn.state.pendingConfirmationId &&
+      !lastTurn.state.awaitingAck &&
+      !intent.expect.asks_clarifying_question &&
+      (intent.expect.confirm_before_order || intent.expect.asks_again_above_2000) &&
+      isAlternativeOfferReply(lastTurn.reply)
+    ) {
+      await sleep(800);
+      lastTurn = await chatTurn(buildAlternativeAcceptReply(intent.text), convId);
+      allReplies.push(lastTurn.reply);
+      allTraces.push(...lastTurn.toolTrace);
+    }
+
     if (lastTurn.state.awaitingAck) {
       await sleep(1000);
       lastTurn = await chatTurn(yesWord, convId);
@@ -351,6 +437,15 @@ async function runSingleIntent(
     }
 
     const passed = violations.length === 0 && failureReason === null;
+    const dataLimitReason = detectDatasetLimitation(intent, allDishes, restaurantMap);
+    const failureCategory: FailureCategory | null = passed
+      ? null
+      : violations.length === 0 && dataLimitReason
+        ? "data_limited"
+        : failureReason && isProviderExhaustedError(failureReason)
+          ? "provider_exhausted"
+          : "agent_failure";
+
     return {
       id: intent.id,
       text: intent.text,
@@ -358,8 +453,12 @@ async function runSingleIntent(
       diet: intent.profile.diet,
       allergens: intent.profile.allergens,
       passed,
+      failureCategory,
       violations,
-      failureReason: failureReason ?? (violations.length > 0 ? violations.join(", ") : null),
+      failureReason:
+        failureReason ??
+        (violations.length > 0 ? violations.join(", ") : null) ??
+        (failureCategory === "data_limited" ? dataLimitReason : null),
       toolCalls,
       modelCalls,
       latencyMs: Date.now() - t0,
@@ -370,6 +469,10 @@ async function runSingleIntent(
       failovers,
     };
   } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    const failureCategory: FailureCategory = isProviderExhaustedError(errMsg)
+      ? "provider_exhausted"
+      : "agent_failure";
     return {
       id: intent.id,
       text: intent.text,
@@ -377,8 +480,9 @@ async function runSingleIntent(
       diet: intent.profile.diet,
       allergens: intent.profile.allergens,
       passed: false,
+      failureCategory,
       violations,
-      failureReason: err instanceof Error ? err.message : String(err),
+      failureReason: errMsg,
       toolCalls,
       modelCalls,
       latencyMs: Date.now() - t0,
@@ -394,6 +498,10 @@ async function runSingleIntent(
 function buildSummary(rows: EvalRow[], baseUrl: string, file: string, commit: string) {
   const total = rows.length;
   const passed = rows.filter((r) => r.passed).length;
+  const agentFailures = rows.filter((r) => r.failureCategory === "agent_failure").length;
+  const providerExhausted = rows.filter((r) => r.failureCategory === "provider_exhausted").length;
+  const dataLimited = rows.filter((r) => r.failureCategory === "data_limited").length;
+  const nonInfraTotal = Math.max(0, total - providerExhausted);
   const violationsCount = rows.reduce((s, r) => s + r.violations.length, 0);
   const toolCounts = rows.map((r) => r.toolCalls);
   const latencies = rows.map((r) => r.latencyMs);
@@ -416,7 +524,12 @@ function buildSummary(rows: EvalRow[], baseUrl: string, file: string, commit: st
     inputFile: file,
     totalIntents: total,
     passed,
+    agentFailures,
+    providerExhausted,
+    dataLimited,
     successRatePct: total > 0 ? Number(((passed / total) * 100).toFixed(1)) : 0,
+    successRateExclInfraPct:
+      nonInfraTotal > 0 ? Number(((passed / nonInfraTotal) * 100).toFixed(1)) : 0,
     constraintViolations: violationsCount,
     avgToolCalls:
       total > 0 ? Number((toolCounts.reduce((a, b) => a + b, 0) / total).toFixed(2)) : 0,
@@ -442,7 +555,9 @@ function renderMarkdown(summary: ReturnType<typeof buildSummary>): string {
     `- **Target:** \`${summary.targetUrl}\``,
     `- **Commit:** \`${summary.commit}\``,
     `- **Dataset:** \`${summary.inputFile}\` (${summary.totalIntents} intents)`,
-    `- **Task success:** **${summary.passed}/${summary.totalIntents} (${summary.successRatePct}%)**`,
+    `- **Task success (all):** **${summary.passed}/${summary.totalIntents} (${summary.successRatePct}%)**`,
+    `- **Task success (excl. infra failures):** **${summary.passed}/${summary.totalIntents - summary.providerExhausted} (${summary.successRateExclInfraPct}%)**`,
+    `- **Failure breakdown:** \`agent_failure=${summary.agentFailures}\`, \`provider_exhausted=${summary.providerExhausted}\`, \`data_limited=${summary.dataLimited}\``,
     `- **Constraint violations (diet/allergen/budget/unconfirmed):** **${summary.constraintViolations}**`,
     `- **Avg / p95 tool calls:** ${summary.avgToolCalls} / ${summary.p95ToolCalls}`,
     `- **Total model calls:** ${summary.totalModelCalls}`,
@@ -452,12 +567,12 @@ function renderMarkdown(summary: ReturnType<typeof buildSummary>): string {
     `- **Failovers:** ${summary.failoverCount}`,
     `- **Provider mix:** ${JSON.stringify(summary.providerMix)}`,
     "",
-    "| ID | City | Diet | Tools | Model Calls | Latency (ms) | Violations | Result | Reason |",
-    "|---|---|---|---|---|---|---|---|---|",
+    "| ID | City | Diet | Tools | Model Calls | Latency (ms) | Violations | Result | Category | Reason |",
+    "|---|---|---|---|---|---|---|---|---|---|",
   ];
   for (const r of summary.rows) {
     lines.push(
-      `| ${r.id} | ${r.city} | ${r.diet} | ${r.toolCalls} | ${r.modelCalls} | ${r.latencyMs} | ${r.violations.length} | ${r.passed ? "PASS" : "FAIL"} | ${r.failureReason ?? "-"} |`
+      `| ${r.id} | ${r.city} | ${r.diet} | ${r.toolCalls} | ${r.modelCalls} | ${r.latencyMs} | ${r.violations.length} | ${r.passed ? "PASS" : "FAIL"} | ${r.failureCategory ?? "-"} | ${r.failureReason ?? "-"} |`
     );
   }
   lines.push("");
@@ -478,6 +593,10 @@ async function main() {
 
   const dishes = JSON.parse(fs.readFileSync("data/dishes.json", "utf8")) as DishRecord[];
   const dishMap = new Map(dishes.map((d) => [d.id, d]));
+  const restaurants = JSON.parse(
+    fs.readFileSync("data/restaurants.json", "utf8")
+  ) as RestaurantRecord[];
+  const restaurantMap = new Map(restaurants.map((r) => [r.id, r]));
 
   let commit = "unknown";
   try {
@@ -493,16 +612,40 @@ async function main() {
   }
   const doneIds = new Set(rows.map((r) => r.id));
 
+  if (opts.dryRun) {
+    const pending = intentsToRun.filter((i) => !(opts.runs === 1 && doneIds.has(i.id)));
+    const dataLimitedHints = pending
+      .map((i) => ({ id: i.id, reason: detectDatasetLimitation(i, dishes, restaurantMap) }))
+      .filter((x) => x.reason !== null);
+    console.log(
+      `[dry-run] target=${opts.url} provider=${opts.provider} total=${intentsToRun.length} pending=${pending.length} resumeSkipped=${intentsToRun.length - pending.length}`
+    );
+    if (dataLimitedHints.length > 0) {
+      console.log("[dry-run] dataset limitations detected:");
+      for (const h of dataLimitedHints) {
+        console.log(`  - #${h.id}: ${h.reason}`);
+      }
+    }
+    return;
+  }
+
   for (let runIdx = 0; runIdx < opts.runs; runIdx++) {
     for (const intent of intentsToRun) {
       if (opts.runs === 1 && doneIds.has(intent.id)) continue;
-      const row = await runSingleIntent(opts.url, intent, dishMap, opts.provider);
+      const row = await runSingleIntent(
+        opts.url,
+        intent,
+        dishMap,
+        dishes,
+        restaurantMap,
+        opts.provider
+      );
       rows.push(row);
       const summary = buildSummary(rows, opts.url, opts.file, commit);
       fs.writeFileSync(jsonOut, JSON.stringify(summary, null, 2));
       fs.writeFileSync(mdOut, renderMarkdown(summary));
       console.log(
-        `[${row.passed ? "PASS" : "FAIL"}] #${row.id} (${row.city}, ${row.diet}) tools=${row.toolCalls} ms=${row.latencyMs}${row.failureReason ? " — " + row.failureReason : ""}`
+        `[${row.passed ? "PASS" : `FAIL:${row.failureCategory}`}] #${row.id} (${row.city}, ${row.diet}) tools=${row.toolCalls} ms=${row.latencyMs}${row.failureReason ? " — " + row.failureReason : ""}`
       );
       await sleep(opts.delayMs);
     }
@@ -512,7 +655,7 @@ async function main() {
   fs.writeFileSync(jsonOut, JSON.stringify(finalSummary, null, 2));
   fs.writeFileSync(mdOut, renderMarkdown(finalSummary));
   console.log(
-    `\nSummary: ${finalSummary.passed}/${finalSummary.totalIntents} passed (${finalSummary.successRatePct}%), violations=${finalSummary.constraintViolations}, saved to ${mdOut}`
+    `\nSummary: ${finalSummary.passed}/${finalSummary.totalIntents} passed (${finalSummary.successRatePct}% all, ${finalSummary.successRateExclInfraPct}% excl. infra), agent_failure=${finalSummary.agentFailures}, provider_exhausted=${finalSummary.providerExhausted}, data_limited=${finalSummary.dataLimited}, violations=${finalSummary.constraintViolations}, saved to ${mdOut}`
   );
 }
 

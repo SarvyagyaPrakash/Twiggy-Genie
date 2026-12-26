@@ -652,3 +652,12 @@
 - **How I can check it:** Run `npx vitest run tests/integration/table-mode.test.ts` and `npm test`, plus your two-device table test.
 - **1 question a judge might ask:** _Why check `Origin` on guest table routes if the URL already has a secret share token?_
   Because `/join` sets a browser cookie (`twiggy_table_<id>`) that the browser automatically attaches on cross-site requests, and if a share token leaks (e.g., via browser history or a shared screenshot), `Origin` checking blocks malicious third-party sites from mutating the table cart on the guest's behalf.
+
+## Final Fix Round STEP 7 — Eval harness failure classification, dry-run, and Intent 13 story
+
+- **What:** Updated `scripts/eval.ts` to classify every failed run into `agent_failure`, `provider_exhausted`, or `data_limited`, report all three counts alongside both overall and infrastructure-excluded success rates, add a general scripted follow-up for alternative offers (accepting the closest option while keeping the requested quantity), and add `--dry-run` (plus `--provider mock` and `--resume`). Verified `data/dishes.json` has `0` Biryani dishes in Pune (`#5`, `#29`) and Delhi (`#15`), while Pune has 48 open veg paneer dishes (`Chilli Paneer`, `Kadai Paneer`, `Paneer Butter Masala`). Cleaned up duplicate sections in `docs/EVALS.md` and recorded the honest Intent 13 interview story and harness rules.
+- **Why:** Previously, infrastructure outages (`503`/`429` on `#35`) and dataset gaps (0 biryanis in Pune on `#5`) were lumped into generic failures, and the harness had no `--dry-run` to test without quota.
+- **How it works:** `scripts/eval.ts` checks `data/dishes.json` + `data/restaurants.json` for dataset coverage (`detectDatasetLimitation`), checks error messages for `503 GENIE_BUSY`/`429` (`isProviderExhaustedError`), and sends one scripted follow-up when the agent offers an alternative with a question mark.
+- **How I can check it:** Run `npx tsx scripts/eval.ts --dry-run` and `npm test`.
+- **1 question a judge might ask:** _Why separate `provider_exhausted` and `data_limited` from `agent_failure` instead of changing the eval intents?_
+  Changing the intents would hide real gaps; keeping the 40 intents intact while reporting all three failure categories and both success rates (with and without infrastructure errors) gives an honest picture of agent quality vs. free-tier limits vs. dataset coverage.
