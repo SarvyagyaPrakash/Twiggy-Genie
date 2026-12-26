@@ -430,3 +430,15 @@ export const tableRateEvents = pgTable(
     check("table_rate_events_action_check", sql`${table.action} IN ('join', 'add')`),
   ]
 );
+
+export const voiceRateEvents = pgTable(
+  "voice_rate_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("voice_rate_events_user_time_idx").on(table.userId, table.createdAt)]
+);
