@@ -8,6 +8,7 @@ import {
   checkDeterministicPreReply,
   extractRequestedQuantity,
   extractTurnLimits,
+  isAffirmationWithEdit,
   isPlainAffirmative,
   isPlainNegation,
   type TurnLimits,
@@ -387,6 +388,16 @@ export async function runGenieTurn(
   const trimmedMsg = input.message.trim();
   const plainYes = isPlainAffirmative(trimmedMsg);
   const plainNo = isPlainNegation(trimmedMsg);
+  const hasPendingPreview = Boolean(state.pendingConfirmationId || state.awaitingAck);
+
+  if (hasPendingPreview && isAffirmationWithEdit(trimmedMsg)) {
+    state.pendingConfirmationId = null;
+    state.pendingCartHash = null;
+    state.pendingExpiresAt = null;
+    state.confirmedConfirmationId = null;
+    state.confirmedAt = null;
+    state.awaitingAck = null;
+  }
 
   // Fast path: user declined pending preview or awaiting acknowledgement.
   if (plainNo && (state.pendingConfirmationId || state.awaitingAck)) {
@@ -474,7 +485,7 @@ export async function runGenieTurn(
 
   // Fast path: vague opening or edit on empty cart (no model call needed).
   if (!plainYes) {
-    const pre = checkDeterministicPreReply(trimmedMsg, input.cartItemCount ?? 0);
+    const pre = checkDeterministicPreReply(trimmedMsg, input.cartItemCount ?? 0, hasPendingPreview);
     if (pre) {
       return {
         reply: pre.reply,

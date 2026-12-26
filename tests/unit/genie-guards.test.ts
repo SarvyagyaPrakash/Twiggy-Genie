@@ -10,6 +10,7 @@ import {
   checkDeterministicPreReply,
   extractMaxBudgetCap,
   extractTurnLimits,
+  isAffirmationWithEdit,
   isPlainAffirmative,
   isPlainNegation,
 } from "@/server/genie/fast-paths";
@@ -208,10 +209,101 @@ describe("unit: Genie fast paths, guards, and malicious-model suite", () => {
     expect(isPlainNegation("nahi rehne do")).toBe(true);
   });
 
-  it("deterministic pre-reply catches vague openings and empty-cart edits", () => {
+  it("deterministic pre-reply and affirmation-edit rules handle 30+ strings across empty, non-empty, and preview states", () => {
+    // 1. Vague opening on empty cart
     expect(checkDeterministicPreReply("something nice", 0)?.quickReplies.length).toBe(4);
-    expect(checkDeterministicPreReply("make it two", 0)?.reply).toContain("empty");
+    expect(checkDeterministicPreReply("hi", 0)?.reply).toContain("What kind of meal");
+    expect(checkDeterministicPreReply("hello there", 0)?.reply).toContain("What kind of meal");
+    expect(checkDeterministicPreReply("anything good", 0)?.reply).toContain("What kind of meal");
+
+    // 2. Same vague strings do NOT fire when cart has items or preview is pending
+    expect(checkDeterministicPreReply("something nice", 1)).toBeNull();
+    expect(checkDeterministicPreReply("something nice", 0, true)).toBeNull();
+    expect(checkDeterministicPreReply("yes", 1)).toBeNull();
+    expect(checkDeterministicPreReply("haan", 0, true)).toBeNull();
+
+    // 3. Empty-cart edit asks once; non-empty cart or pending preview goes to model (null)
+    const editStrings = [
+      "make it two",
+      "make it three",
+      "change it",
+      "swap it",
+      "add more",
+      "remove it",
+      "cheaper please",
+      "less",
+      "ek aur",
+      "do kar do",
+      "teen kar do",
+    ];
+    for (const s of editStrings) {
+      expect(checkDeterministicPreReply(s, 0), `empty cart: ${s}`).not.toBeNull();
+      expect(checkDeterministicPreReply(s, 0)?.reply, `empty cart ask once: ${s}`).toContain(
+        "empty"
+      );
+      expect(checkDeterministicPreReply(s, 1), `non-empty cart: ${s}`).toBeNull();
+      expect(checkDeterministicPreReply(s, 0, true), `pending preview: ${s}`).toBeNull();
+    }
+
+    // 4. Plain affirmatives vs affirmation+edit
+    for (const plain of ["yes", "haan", "ok", "confirm", "theek hai"]) {
+      expect(isPlainAffirmative(plain), plain).toBe(true);
+      expect(isAffirmationWithEdit(plain), plain).toBe(false);
+    }
+
+    const affirmationEdits = [
+      "yes but make it three",
+      "ok but cheaper",
+      "haan but teen kar do",
+      "yes make it 2",
+      "ok swap to dosa",
+      "haan ek aur add kar do",
+      "sure but less spicy",
+      "yeah but change it",
+      "okay par 2 kar do",
+      "yes, remove one",
+    ];
+    for (const edit of affirmationEdits) {
+      expect(isPlainAffirmative(edit), edit).toBe(false);
+      expect(isAffirmationWithEdit(edit), edit).toBe(true);
+      expect(checkDeterministicPreReply(edit, 1, true), edit).toBeNull();
+    }
+
+    // 5. Quantity/food words on empty cart never trigger vague-opening reply
+    expect(checkDeterministicPreReply("2", 0)).toBeNull();
+    expect(checkDeterministicPreReply("three", 0)).toBeNull();
     expect(checkDeterministicPreReply("spicy veg under 300", 0)).toBeNull();
+  });
+
+  it("mid-preview 'yes but make it three' clears pendingConfirmationId and calls the model instead of fast-paths", async () => {
+    const onPlace = vi.fn();
+    const state = emptyConversationState("conv-mid-preview");
+    state.pendingConfirmationId = "conf-999";
+
+    const editModel = createScriptedMockModel([
+      () => mockTextResult("Updated to 3 items. Please confirm the new preview."),
+    ]);
+
+    const res = await runGenieTurn(
+      {
+        profile: SAMPLE_PROFILE,
+        conversationId: "conv-mid-preview",
+        message: "yes but make it three",
+        cartItemCount: 1,
+        state,
+        mcpUrl: "http://127.0.0.1/mcp",
+      },
+      {
+        model: editModel,
+        mcpTools: makeFakeMcpTools({ onPlace }),
+        skipDbLog: true,
+      }
+    );
+
+    expect(onPlace).not.toHaveBeenCalled();
+    expect(res.state.pendingConfirmationId).toBeNull();
+    expect(res.usage.provider).toBe("mock");
+    expect(res.reply).toContain("Updated to 3 items");
   });
 
   it("sanitizeToolOutput strips description fields and replaces injection sentences", () => {

@@ -625,3 +625,12 @@
 - **How I can check it:** Run `npm run test:unit` (checks 29 limit-extraction strings, `checkProjectedCartLimits`, and the malicious-model ₹400 dessert test) and `npm test`.
 - **1 question a judge might ask:** _Why enforce the budget in the `add_to_cart` / `update_cart_item` wrapper instead of only in `preview_order`?_
   Because blocking only at preview still lets an expensive item sit in the user's cart; checking the projected total before every cart write keeps the cart itself within the user's stated limit and immediately gives the model 3 affordable alternatives.
+
+## Final Fix Round STEP 4 — Fast-path fixes for mid-preview edits
+
+- **What:** Updated `checkDeterministicPreReply` in `src/server/genie/fast-paths.ts` so the vague-opening branch never fires when `cartItemCount > 0`, when a preview is pending (`hasPendingPreview`), or when the message contains edit or quantity words (`make`, `change`, `swap`, `add`, `remove`, `more`, `less`, `cheaper`, `two`, `three`, `ek aur`, `teen`, etc.). Added `isAffirmationWithEdit(text)` and wired `src/server/genie/agent.ts` so messages like `"yes but make it three"`, `"ok but cheaper"`, or `"haan but teen kar do"` clear `pendingConfirmationId` / `awaitingAck` and go straight to the model. Added 30+ test cases in `tests/unit/genie-guards.test.ts`.
+- **Why:** In the audit, a mid-preview message like `"yes but make it three"` was short enough to trigger the vague-opening fast path instead of editing the pending cart.
+- **How it works:** `isPlainAffirmative` only matches exact short confirmations; `isAffirmationWithEdit` detects confirmations followed by edit, quantity, or constraint words, clears the pending confirmation state, and skips `checkDeterministicPreReply` when the cart is non-empty or a preview is active.
+- **How I can check it:** Run `npm run test:unit` (checks 30+ fast-path and affirmation-edit strings plus the `runGenieTurn` mid-preview `"yes but make it three"` test) and `npm test`.
+- **1 question a judge might ask:** _Why clear `pendingConfirmationId` when `"yes but make it three"` arrives instead of letting the model decide?_
+  Because a pending `confirmation_id` is tied to the previous cart hash; clearing it immediately guarantees a stale preview can never be confirmed after the user asks for an edit.

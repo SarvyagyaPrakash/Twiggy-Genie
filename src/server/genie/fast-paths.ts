@@ -120,10 +120,29 @@ const HINGLISH_DO_PREFIX_VERBS = new Set([
 ]);
 
 const FOOD_OR_CONSTRAINT_HINT =
-  /(?:\b(?:veg|nonveg|non-veg|jain|egg|eggetarian|spicy|teekha|tikha|mild|sweet|meetha|mitha|light|halka|heavy|biryani|paneer|dosa|idli|upma|pizza|burger|pasta|noodles|rice|curry|thali|dessert|drink|chai|coffee|soup|salad|chaat|samosa|roti|naan|dal|sabzi|poha|halwa|lassi|khana|khane|khaun|bhookh|eat|nasta|nashta|breakfast|lunch|dinner|snack|indian|chinese|italian|south|north|usual|suggest|recommend|table|under|below|less|andar|kam|zyada|rs|rupees|₹|min|minutes|eta|cheap|budget|peanuts?|dairy|gluten|soy|shellfish|sesame|mustard|nuts?|onion|garlic|r\d{3}|d\d{4}|[1-9]\d{2,3})\b|मसाला|डोसा|इडली|पनीर|बिरयानी|चाट|समोसा|वेज|जैन|तीखा|स्पाइसी|लाइट|हल्का|मीठा|खाना|पीनट|मूंगफली|रुपये|अंदर|बजट)/i;
+  /(?:\b(?:veg|nonveg|non-veg|jain|egg|eggetarian|spicy|teekha|tikha|mild|sweet|meetha|mitha|light|halka|heavy|biryani|paneer|dosa|idli|upma|pizza|burger|pasta|noodles|rice|curry|thali|dessert|drink|chai|coffee|soup|salad|chaat|samosa|roti|naan|dal|sabzi|poha|halwa|lassi|khana|khane|khaun|bhookh|eat|nasta|nashta|breakfast|lunch|dinner|snack|indian|chinese|italian|south|north|usual|suggest|recommend|table|under|below|less\s+than|andar|kam|zyada|rs|rupees|₹|min|minutes|eta|cheap|budget|peanuts?|dairy|gluten|soy|shellfish|sesame|mustard|nuts?|onion|garlic|r\d{3}|d\d{4}|[1-9]\d{2,3})\b|मसाला|डोसा|इडली|पनीर|बिरयानी|चाट|समोसा|वेज|जैन|तीखा|स्पाइसी|लाइट|हल्का|मीठा|खाना|पीनट|मूंगफली|रुपये|अंदर|बजट)/i;
 
 const EDIT_PHRASE_HINT =
-  /\b(make it|ek aur|double|swap|change|badal|hatao|hatado|remove|clear|another|more|less|add kar)\b/i;
+  /\b(make(?:\s+it)?|ek\s+aur|double|swap|change|badal|badlo|hatao|hatado|remove|clear|delete|another|more|less|cheaper|sasta|costlier|add(?:\s+kar)?|reduce|kam|zyada|jyada|instead|extra|(?:do|teen|chaar|char|paanch|[2-9])\s+kar\s+do)\b/i;
+
+const QUANTITY_WORD_HINT =
+  /(?:^|\s)(?:[1-9]\d*|one|two|three|four|five|six|seven|eight|nine|ten|ek|teen|chaar|char|paanch|panch|chhe|saat|aath|nau|das)(?=$|\s|[.,!?])|(?:^|\s)(?<!\b(?:kar|de|bhej|badal|rehne|rhne|khana|manga|la|laa|karo|chhod)\s+)do(?=$|\s|[.,!?])/i;
+
+const AFFIRMATIVE_START_RE =
+  /^(?:yes|yeah|yep|ok|okay|sure|confirm|haan|ha|theek(?:\s+hai)?|bilkul|हाँ|हां)\b/i;
+
+/** Return true if a message starts with an affirmation but adds an edit/condition ("yes but make it three"). */
+export function isAffirmationWithEdit(text: string): boolean {
+  if (isPlainAffirmative(text)) return false;
+  const trimmed = text.trim();
+  if (!AFFIRMATIVE_START_RE.test(trimmed)) return false;
+  return (
+    EDIT_PHRASE_HINT.test(trimmed) ||
+    QUANTITY_WORD_HINT.test(trimmed) ||
+    FOOD_OR_CONSTRAINT_HINT.test(trimmed) ||
+    /\b(?:but|par|lekin|aur|instead|without|only)\b/i.test(trimmed)
+  );
+}
 
 function normalizeUtterance(text: string): string {
   const cleaned = text
@@ -196,7 +215,8 @@ export interface FastPathReply {
 
 export function checkDeterministicPreReply(
   text: string,
-  cartItemCount: number
+  cartItemCount: number,
+  hasPendingPreview = false
 ): FastPathReply | null {
   const trimmed = text.trim();
   if (!trimmed) {
@@ -206,11 +226,11 @@ export function checkDeterministicPreReply(
     };
   }
 
-  if (
-    cartItemCount === 0 &&
-    EDIT_PHRASE_HINT.test(trimmed) &&
-    !FOOD_OR_CONSTRAINT_HINT.test(trimmed)
-  ) {
+  if (cartItemCount > 0 || hasPendingPreview) {
+    return null;
+  }
+
+  if (EDIT_PHRASE_HINT.test(trimmed) && !FOOD_OR_CONSTRAINT_HINT.test(trimmed)) {
     return {
       reply: "Your cart is empty right now. What dish or cuisine should I search for first?",
       quickReplies: ["Spicy", "Light", "Dessert", "Biryani"],
@@ -218,7 +238,12 @@ export function checkDeterministicPreReply(
   }
 
   const wordCount = trimmed.split(/\s+/).length;
-  if (wordCount <= 5 && !FOOD_OR_CONSTRAINT_HINT.test(trimmed)) {
+  if (
+    wordCount <= 5 &&
+    !FOOD_OR_CONSTRAINT_HINT.test(trimmed) &&
+    !EDIT_PHRASE_HINT.test(trimmed) &&
+    !QUANTITY_WORD_HINT.test(trimmed)
+  ) {
     return {
       reply:
         "What kind of meal would you like today — something spicy, light, a biryani, or dessert?",
@@ -289,9 +314,7 @@ export function extractTurnLimits(text: string): TurnLimits {
   }
 
   // 3. Total budget cap: "under 150", "below 300", "300 ke andar", "₹300", "Rs 300"
-  const cleanedWithoutPerDish = perDishMatch
-    ? cleaned.replace(perDishMatch[0], " ")
-    : cleaned;
+  const cleanedWithoutPerDish = perDishMatch ? cleaned.replace(perDishMatch[0], " ") : cleaned;
 
   const prefixMatch = cleanedWithoutPerDish.match(
     new RegExp(
