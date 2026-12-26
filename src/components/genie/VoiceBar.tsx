@@ -5,6 +5,11 @@ import {
   AUTO_SEND_DELAY_MS,
   combineSpeechResults,
   detectSpeechSupport,
+  MAX_VOICE_BYTES,
+  MAX_VOICE_SECONDS,
+  pickSupportedRecorderMimeType,
+  resolveVoiceInputMode,
+  shouldFallbackFromWhisper,
   VOICE_PRIVACY_NOTE,
   VoiceAutoSendController,
   type SpeechLang,
@@ -67,11 +72,20 @@ export function VoiceBar({
   );
   const support = mounted ? detectSpeechSupport() : null;
 
+  const [whisperDisabled, setWhisperDisabled] = useState(false);
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [pendingText, setPendingText] = useState<string | null>(null);
 
   const recRef = useRef<BrowserSpeechRecognition | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const maxDurationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recordStartedAtRef = useRef<number>(0);
+
   const sendRef = useRef(onCommitSend);
   const inputRef = useRef(onTranscriptText);
   const registerCancelCbRef = useRef(registerCancelRef);
@@ -94,7 +108,24 @@ export function VoiceBar({
     }
   }
 
-  function finishListeningSession() {
+  function clearMaxDurationTimer() {
+    if (maxDurationTimerRef.current) {
+      clearTimeout(maxDurationTimerRef.current);
+      maxDurationTimerRef.current = null;
+    }
+  }
+
+  function stopMediaTracks() {
+    const stream = streamRef.current;
+    streamRef.current = null;
+    if (stream) {
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+    }
+  }
+
+  function finishBrowserSpeechSession() {
     clearSilenceTimer();
     const rec = recRef.current;
     recRef.current = null;
@@ -115,6 +146,22 @@ export function VoiceBar({
     }
   }
 
+  function stopWhisperRecording() {
+    clearMaxDurationTimer();
+    const rec = recorderRef.current;
+    recorderRef.current = null;
+    setListening(false);
+    if (rec && rec.state !== "inactive") {
+      try {
+        rec.stop();
+      } catch {
+        stopMediaTracks();
+      }
+    } else {
+      stopMediaTracks();
+    }
+  }
+
   useEffect(() => {
     const controller = new VoiceAutoSendController(
       {
@@ -128,6 +175,7 @@ export function VoiceBar({
 
     return () => {
       clearSilenceTimer();
+      clearMaxDurationTimer();
       controller.cancel();
       autoSendRef.current = null;
       try {
@@ -135,26 +183,172 @@ export function VoiceBar({
       } catch {
         // Ignore cleanup stop errors
       }
+      try {
+        if (recorderRef.current && recorderRef.current.state !== "inactive") {
+          recorderRef.current.stop();
+        }
+      } catch {
+        // Ignore cleanup stop errors
+      }
+      stopMediaTracks();
     };
   }, []);
 
-  function toggleListening() {
-    if (!support?.recognitionSupported || disabled) return;
+  const activeMode = support
+    ? resolveVoiceInputMode({
+        mediaRecorderSupported: support.mediaRecorderSupported,
+        whisperDisabled,
+        speechRecognitionSupported: support.recognitionSupported,
+      })
+    : "typing";
 
-    if (listening && recRef.current) {
-      finishListeningSession();
+  function fallbackFromWhisper(reasonMessage: string) {
+    setWhisperDisabled(true);
+    if (support?.recognitionSupported) {
+      setVoiceStatus(`${reasonMessage} Switched to browser voice — tap mic again to speak.`);
+    } else {
+      setVoiceError(`${reasonMessage} Browser voice is unavailable here; you can keep typing.`);
+    }
+  }
+
+  async function uploadToWhisper(blob: Blob, durationMs: number) {
+    if (blob.size <= 0) {
+      setVoiceError("Recording was empty. Please tap the mic and speak clearly.");
+      return;
+    }
+    if (blob.size > MAX_VOICE_BYTES) {
+      setVoiceError("Recording exceeded the 1 MB limit. Try a shorter clip or type.");
       return;
     }
 
-    setVoiceError(null);
-    autoSendRef.current?.cancel();
+    setTranscribing(true);
+    try {
+      const form = new FormData();
+      const mime = blob.type || "audio/webm";
+      const ext = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
+      form.append("audio", blob, `voice.${ext}`);
+      form.append("lang", lang);
+      form.append("duration_ms", String(Math.round(durationMs)));
+
+      const res = await fetch("/api/voice/transcribe", {
+        method: "POST",
+        body: form,
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        data?: { transcript?: string };
+        error?: { code?: string; message?: string };
+      };
+
+      if (!res.ok || !json.data?.transcript) {
+        const code = json.error?.code;
+        if (shouldFallbackFromWhisper(res.status, code)) {
+          fallbackFromWhisper(
+            res.status === 429
+              ? "Server voice limit reached."
+              : "Server voice transcription is unavailable."
+          );
+          return;
+        }
+        setVoiceError(
+          json.error?.message ?? "Could not transcribe that clip. Try again or keep typing."
+        );
+        return;
+      }
+
+      const transcript = json.data.transcript.trim();
+      if (transcript) {
+        inputRef.current(transcript);
+        autoSendRef.current?.handleTranscript(transcript, true);
+      }
+    } catch {
+      fallbackFromWhisper("Could not reach server voice transcription.");
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
+  async function startWhisperRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      fallbackFromWhisper("Audio recording is unsupported in this browser.");
+      return;
+    }
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      const name = err instanceof Error ? err.name : "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        setVoiceError("Microphone permission denied. Allow mic access or type your message.");
+        return;
+      }
+      fallbackFromWhisper("Could not start audio recorder.");
+      return;
+    }
+
+    const chosenMime = pickSupportedRecorderMimeType();
+    let recorder: MediaRecorder;
+    try {
+      recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+    } catch {
+      for (const track of stream.getTracks()) track.stop();
+      fallbackFromWhisper("Audio recording format is unsupported.");
+      return;
+    }
+
+    streamRef.current = stream;
+    recorderRef.current = recorder;
+    chunksRef.current = [];
+    recordStartedAtRef.current = Date.now();
+
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) {
+        chunksRef.current.push(ev.data);
+      }
+    };
+
+    recorder.onerror = () => {
+      clearMaxDurationTimer();
+      setListening(false);
+      recorderRef.current = null;
+      stopMediaTracks();
+      fallbackFromWhisper("Audio recording failed.");
+    };
+
+    recorder.onstop = () => {
+      clearMaxDurationTimer();
+      setListening(false);
+      recorderRef.current = null;
+      stopMediaTracks();
+      const elapsedMs = Math.max(100, Date.now() - recordStartedAtRef.current);
+      const mime = recorder.mimeType || chosenMime || "audio/webm";
+      const blob = new Blob(chunksRef.current, { type: mime });
+      chunksRef.current = [];
+      void uploadToWhisper(blob, elapsedMs);
+    };
+
+    try {
+      recorder.start();
+      setListening(true);
+      maxDurationTimerRef.current = setTimeout(() => {
+        stopWhisperRecording();
+      }, MAX_VOICE_SECONDS * 1000);
+    } catch {
+      clearMaxDurationTimer();
+      recorderRef.current = null;
+      stopMediaTracks();
+      fallbackFromWhisper("Could not start audio recording.");
+    }
+  }
+
+  function startBrowserSpeechRecognition() {
+    if (!support?.recognitionSupported) return;
+
     clearSilenceTimer();
     capturedTranscriptRef.current = "";
     committedSessionRef.current = false;
-
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
 
     const win = window as unknown as {
       SpeechRecognition?: SpeechRecCtor;
@@ -179,7 +373,7 @@ export function VoiceBar({
       // Wait for a full silence gap after final speech so mid-sentence pauses never cut off.
       if (allFinal && text) {
         silenceTimerRef.current = setTimeout(() => {
-          finishListeningSession();
+          finishBrowserSpeechSession();
         }, SILENCE_FINISH_MS);
       }
     };
@@ -219,13 +413,42 @@ export function VoiceBar({
     }
   }
 
+  function toggleListening() {
+    if (disabled || transcribing || activeMode === "typing") return;
+
+    if (listening) {
+      if (recorderRef.current) {
+        stopWhisperRecording();
+      } else if (recRef.current) {
+        finishBrowserSpeechSession();
+      }
+      return;
+    }
+
+    setVoiceError(null);
+    setVoiceStatus(null);
+    autoSendRef.current?.cancel();
+
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    if (activeMode === "whisper") {
+      void startWhisperRecording();
+    } else if (activeMode === "browser") {
+      startBrowserSpeechRecognition();
+    }
+  }
+
+  const micDisabled = disabled || transcribing || activeMode === "typing";
+
   return (
     <div className="space-y-1.5 border-t border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-600">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            disabled={!support?.recognitionSupported || disabled}
+            disabled={micDisabled}
             onClick={toggleListening}
             aria-pressed={listening}
             className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
@@ -240,7 +463,13 @@ export function VoiceBar({
                 listening ? "animate-pulse bg-rose-600" : "bg-teal-700"
               }`}
             />
-            {listening ? "Listening... Tap to stop" : "Voice mic"}
+            {transcribing
+              ? "Transcribing..."
+              : listening
+                ? "Listening... Tap to stop"
+                : activeMode === "browser"
+                  ? "Voice mic (Browser)"
+                  : "Voice mic"}
           </button>
 
           <div
@@ -311,7 +540,8 @@ export function VoiceBar({
         </div>
       )}
 
-      {support?.unsupportedMessage && (
+      {voiceStatus && <p className="text-amber-800">{voiceStatus}</p>}
+      {support?.unsupportedMessage && !voiceError && (
         <p className="text-amber-800">{support.unsupportedMessage}</p>
       )}
       {voiceError && <p className="text-rose-700">{voiceError}</p>}

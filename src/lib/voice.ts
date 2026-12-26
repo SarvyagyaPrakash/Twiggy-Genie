@@ -1,11 +1,24 @@
 export type SpeechLang = "en-IN" | "hi-IN";
+export type VoiceInputMode = "whisper" | "browser" | "typing";
 
 export const AUTO_SEND_DELAY_MS = 1500;
+export const MAX_VOICE_BYTES = 1024 * 1024;
+export const MAX_VOICE_SECONDS = 20;
+
+export const RECORDER_MIME_CANDIDATES = [
+  "audio/webm;codecs=opus",
+  "audio/webm",
+  "audio/mp4;codecs=mp4a.40.2",
+  "audio/mp4",
+  "audio/ogg;codecs=opus",
+  "audio/ogg",
+] as const;
 
 export const VOICE_PRIVACY_NOTE =
-  "Your browser may send voice audio to its speech provider (such as Google in Chrome). Twiggy Genie never stores audio.";
+  "Voice audio is sent to our server and to Groq for transcription (or to your browser's speech provider if falling back), and is never stored.";
 
 export interface SpeechSupportInfo {
+  mediaRecorderSupported: boolean;
   recognitionSupported: boolean;
   synthesisSupported: boolean;
   unsupportedMessage: string | null;
@@ -16,19 +29,77 @@ export interface VoiceDescriptor {
   name?: string;
 }
 
-/** Detect browser Web Speech API capabilities without throwing in SSR or Firefox. */
-export function detectSpeechSupport(win?: unknown): SpeechSupportInfo {
+/** Pick the first MediaRecorder MIME type supported by the current browser (Safari uses mp4). */
+export function pickSupportedRecorderMimeType(recorderCtor?: {
+  isTypeSupported?: (mimeType: string) => boolean;
+}): string | null {
+  const target =
+    recorderCtor ??
+    (typeof MediaRecorder !== "undefined"
+      ? (MediaRecorder as unknown as { isTypeSupported?: (mimeType: string) => boolean })
+      : undefined);
+  if (!target || typeof target.isTypeSupported !== "function") {
+    return null;
+  }
+  for (const mime of RECORDER_MIME_CANDIDATES) {
+    if (target.isTypeSupported(mime)) {
+      return mime;
+    }
+  }
+  return null;
+}
+
+/** Decide active input mode in strict priority order: Whisper -> browser SpeechRecognition -> typing. */
+export function resolveVoiceInputMode(opts: {
+  mediaRecorderSupported: boolean;
+  whisperDisabled: boolean;
+  speechRecognitionSupported: boolean;
+}): VoiceInputMode {
+  if (opts.mediaRecorderSupported && !opts.whisperDisabled) {
+    return "whisper";
+  }
+  if (opts.speechRecognitionSupported) {
+    return "browser";
+  }
+  return "typing";
+}
+
+export function shouldFallbackFromWhisper(status: number, errorCode?: string): boolean {
+  if (status === 429 || status >= 500 || status === 0) return true;
+  if (
+    errorCode === "RATE_LIMITED" ||
+    errorCode === "VOICE_NOT_CONFIGURED" ||
+    errorCode === "VOICE_UPSTREAM_RATE_LIMITED" ||
+    errorCode === "VOICE_UPSTREAM_TIMEOUT" ||
+    errorCode === "VOICE_TRANSCRIPTION_FAILED"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Detect MediaRecorder + Web Speech API capabilities without throwing in SSR or Firefox. */
+export function detectSpeechSupport(win?: unknown, nav?: unknown): SpeechSupportInfo {
   const target = (
     win !== undefined ? win : typeof window !== "undefined" ? window : null
   ) as Record<string, unknown> | null;
+  const navTarget = (
+    nav !== undefined ? nav : typeof navigator !== "undefined" ? navigator : null
+  ) as Record<string, unknown> | null;
+
   if (!target) {
     return {
+      mediaRecorderSupported: false,
       recognitionSupported: false,
       synthesisSupported: false,
       unsupportedMessage:
-        "Voice input is not supported in this browser (such as Firefox). You can keep typing normally.",
+        "Voice input is not supported in this browser. You can keep typing normally.",
     };
   }
+
+  const mediaDevices = navTarget?.mediaDevices as Record<string, unknown> | undefined;
+  const hasRecorder =
+    typeof target.MediaRecorder === "function" && typeof mediaDevices?.getUserMedia === "function";
   const hasRec =
     typeof target.SpeechRecognition === "function" ||
     typeof target.webkitSpeechRecognition === "function";
@@ -38,11 +109,13 @@ export function detectSpeechSupport(win?: unknown): SpeechSupportInfo {
     typeof target.SpeechSynthesisUtterance === "function";
 
   return {
+    mediaRecorderSupported: hasRecorder,
     recognitionSupported: hasRec,
     synthesisSupported: hasSynth,
-    unsupportedMessage: hasRec
-      ? null
-      : "Voice input is not supported in this browser (such as Firefox). You can keep typing normally.",
+    unsupportedMessage:
+      hasRecorder || hasRec
+        ? null
+        : "Voice input is not supported in this browser. You can keep typing normally.",
   };
 }
 
