@@ -1,38 +1,53 @@
 # Twiggy Genie — 1-Page Walkthrough Sheet
 
-## 1. Five Design Decisions I Made
+## 60-Second Explanation
 
-1. **Code enforces safety; the model only proposes:** Diet (`veg`, `jain`, `eggetarian`, `nonveg`), the 7 canonical allergens (`+` synonyms), budget caps, city matching, and open status all live in pure TypeScript under `src/server/safety/` and run inside Postgres transactions. Even a broken or prompt-injected model cannot put peanuts into a peanut-allergic user's cart.
-2. **Genie calls `/mcp` over HTTP instead of bypassing it:** The chat backend uses `@ai-sdk/mcp` with a short-lived (`300s`) HMAC-signed internal Bearer token (`gi_`, accepted only by `/mcp`) so first-party chat and third-party AI apps (Claude Desktop, Cursor, Inspector) share identical schemas, guards, and argument-free logging.
-3. **State-aware tool pruning + deterministic fast paths:** On Turn 1 with an empty cart, Genie exposes only `4` tools (`search_restaurants`, `get_menu`, `add_to_cart`, `preview_order`) and handles greetings, empty-cart edits, confirmations (`"yes"`, `"haan kar do"`), cancellations (`"nahi rehne do"`), and inline rupee caps (`under 150`) deterministically in code without spending LLM tokens.
-4. **Free-tier multi-provider failover with a global kill switch:** `runWithProviderFailover()` steps through Google Gemini, Groq, and OpenRouter using an error-driven circuit breaker, while `llm_daily_usage` enforces a `500k` daily token ceiling that opens the zero-LLM **Quick Order** panel on `429 QUOTA_EXHAUSTED`.
-5. **Group Table isolation without requiring guest accounts:** Hosts create a 32-byte share link (`/t/<token>`, stored hashed, 24h TTL). Guests join via `HttpOnly` per-table cookies, can only edit their own items (`eater_id`), and trigger a table-wide safety re-check whenever restrictions change.
+- **What it is:** Twiggy Genie is a food-ordering app across 6 Indian cities (120 restaurants, 3,000 dishes) that works three ways on the same backend: a chat web app (`/genie`), a remote MCP server (`/mcp` with 12 tools), and a REST API (`/api/*`).
+- **The one safety idea:** The AI can search and suggest food, but it never decides what is safe and never places an order on its own. Every diet rule, allergen check, budget cap, and final order lock runs in plain TypeScript and Postgres transactions.
+- **How a food order flows:** You ask in English, Hinglish, or voice ("spicy veg under ₹300, no peanuts"). Genie calls `/mcp` to search safe dishes, adds the best match to your cart, and shows a preview card with a safety receipt and a `confirmation_id`. Nothing is ordered until you click **Confirm order** or reply `"yes"` / `"haan kar do"`.
 
----
+### 3-Sentence Version
 
-## 2. The Confirmation ID Story (Preview → Lock → Order)
+Twiggy Genie lets you order food naturally in English, Hinglish, or voice while server code enforces your diet, allergies, and budget on every dish. The chat app calls our own 12-tool MCP server over HTTP and locks every order behind a one-time preview confirmation so the AI can never buy anything without your yes. It runs on free-tier Gemini, Groq, and OpenRouter models with a zero-LLM Quick Order fallback, live SSE tracking, weather picks, and group table links.
 
-`preview_order` evaluates every safety rule (including shared and per-person table items), computes an integer rupee total, generates a 32-byte random `confirmation_id`, and stores its HMAC-SHA256 hash alongside a canonical SHA-256 `cart_hash` of the cart, restaurant, address, profile/member restrictions, and `default_budget` (10-minute expiry).  
-Because `place_order` is hidden until a preview is confirmed—and blocked in `guards.ts` unless `state.confirmedConfirmationId` matches—neither an accidental tap nor a prompt injection can place an order. When placed, `placeOrder()` locks the cart row `FOR UPDATE`, re-runs safety checks, verifies `cartHash` and timestamps match (`409 CART_CHANGED` if anything drifted), atomically flips `used_at` (`WHERE used_at IS NULL`), and clears the cart.
+### Everyday Comparison for `confirmation_id`
 
----
-
-## 3. How the Agent Decides "Ask" vs. "Act"
-
-1. **Deterministic pre-check (`fast-paths.ts`):** If the input is a plain negation (`"no"`, `"nahi rehne do"`), any pending preview is cleared and Genie asks what to change. If input is short and vague (`"something nice"`, `<= 5` words with no food/constraint words) or tries to edit an empty cart (`"ek aur add kar do"`), Genie asks one clarifying question with quick-reply chips (`0` LLM tokens, `0` ordering tool calls).
-2. **Scoped action:** Concrete food requests call `search_restaurants` → `add_to_cart` → `preview_order` cleanly in 1 turn, then stop and show the interactive **PreviewCard**.
-3. **Human approval gate:** Ordering (`place_order`) only happens when the user clicks **Confirm order** or sends a plain affirmative (`isPlainAffirmative`). High-value orders (`> ₹2000`) or over-budget previews require a separate second approval first.
+Think of `confirmation_id` like a **one-time paper receipt stamped with your exact basket total and allergy check**. At the counter, the cashier checks the stamp and tears the receipt so it cannot be used twice. If you swap even one dish or change your allergy list after getting the receipt, the stamp no longer matches and you have to get a new preview first.
 
 ---
 
-## 4. Real Eval Failures I Found & Fixed
+## 3-Line Submission Text (516 characters)
 
-- **Iteration 1 (Step 6 baseline `8/13 = 61.5%` → `12/13 = 92.3%`):** My initial prompt exposed all tools upfront and told the agent to call `view_cart` after `add_to_cart`. Turn-1 prompts ballooned to ~14k tokens (`p95 = 17` tool calls, `6` failovers). Pruning Turn-1 tools (`4` core tools) and removing the duplicate `view_cart` step cut avg tools (`4.46 → 2.46`), dropped Turn-1 prompt tokens by **46%**, and dropped failovers to `0`. Adding multi-word keyword fallback in `catalog.ts` fixed multi-word queries while exposing an honest dataset gap: Pune has `0` Biryani dishes.
-- **Iteration 2 (Step 12 40-intent Run 1 `34/40`, `2` violations → Run 2 `37/40 = 92.5%`, `0` violations):** Full 40-intent testing caught `2` budget breaches (`#13` `"dessert under 150"` hit `₹200`; `#35` `"dinner under 350"` hit `₹1028`) when user profiles had no `default_budget` and the model omitted `max_total`. Extracting inline rupee caps deterministically in `extractMaxBudgetCap()` and clamping `max_price` / `max_total` in `guards.ts` eliminated all constraint violations (`2 → 0`). The remaining 3 misses (`#5`, `#15`, `#29`) all ask for Biryani in Pune or Delhi, where `data/dishes.json` genuinely has zero Biryani dishes.
+> Twiggy Genie is a SafeTable food-ordering web app, 12-tool MCP server, and REST API across 6 Indian cities (120 restaurants, 3,000 dishes). Instead of trusting prompts, deterministic TypeScript and Postgres transactions enforce diets, 7 allergens, budget caps, and a one-time confirmation lock before any order is placed, with free-tier Gemini/Groq/OpenRouter failover, Quick Order fallback, Hinglish, Groq Whisper voice, SSE tracking, and Group Table links. Next, I would move circuit breakers and weather caches to Redis and add pin-code geocoding.
 
 ---
 
-## 5. Trade-offs & What I Would Do Next
+## 5 Design Decisions
 
-- **Trade-offs accepted:** In-memory circuit breakers and Open-Meteo caches reset per serverless cold start; Web Speech API works on Chrome/Edge while Firefox users fall back cleanly to typing; `EMAIL_TAKEN` on signup prioritizes form usability over preventing email enumeration.
-- **What I would build next:** Move the Open-Meteo cache and provider circuit breaker state into Upstash Redis for multi-instance consistency, store user delivery areas accurately via pin-code geocoding, and add scheduled CI nightly eval smoke runs against live deployments.
+1. **Code checks safety; the AI only proposes:** Diet (`veg`, `jain`, `eggetarian`, `nonveg`), 7 allergens (`+` synonyms), budget caps, city checks, and open hours live in `src/server/safety/` and run inside Postgres transactions. Even a prompt-injected model cannot add peanuts to a peanut-allergic user's cart.
+2. **Genie calls our own `/mcp` endpoint:** The chat server uses `@ai-sdk/mcp` with a 5-minute `gi_` internal token (accepted only by `/mcp`) so the web chat and external AI apps (Claude Desktop, Cursor, Inspector) run the exact same schemas, guards, and argument-free logs.
+3. **Show only the tools needed right now:** On Turn 1 with an empty cart, the model sees 4 tools (`search_restaurants`, `get_menu`, `add_to_cart`, `preview_order`). Simple greetings, empty-cart edits, confirmations (`"yes"`, `"haan kar do"`), cancellations (`"nahi rehne do"`), and inline caps (`under 150`) run in TypeScript with 0 model tokens.
+4. **Free-tier failover + Quick Order backup:** `runWithProviderFailover()` steps through Google Gemini, Groq, and OpenRouter with a circuit breaker, while `llm_daily_usage` enforces a `500k`/day cap that opens the zero-LLM **Quick Order** form when exhausted.
+5. **Group Tables without guest accounts:** A host shares a 32-byte link (`/t/<token>`, stored hashed, 24h expiry). Guests join via `HttpOnly` per-table cookies, can only edit their own items, and trigger a full table safety re-check whenever anyone's allergies change.
+
+---
+
+## How Genie Decides "Ask" vs. "Act"
+
+1. **Fast checks first (`fast-paths.ts`):** Plain `"no"` / `"nahi rehne do"` clears any pending preview. Short vague messages (`"something nice"`, `<= 5` words with no food/price words) or edits on an empty cart ask one clarifying question with quick-reply chips (`0` model calls).
+2. **Normal order:** Concrete food requests run `search_restaurants` → `add_to_cart` → `preview_order` and stop to show the preview card.
+3. **Confirm before placing:** `place_order` is hidden from the model until you click **Confirm order** or send a plain `"yes"`. Orders above ₹2,000 or over your default budget require a second explicit yes first.
+
+---
+
+## Real Eval Failures I Found & Fixed
+
+- **Step 6 (`8/13 = 61.5%` → `12/13 = 92.3%`):** My first prompt exposed all tools upfront and told Genie to call `view_cart` after `add_to_cart`, burning ~14k prompt tokens/call (`p95 = 17` tools, `6` failovers). Cutting Turn-1 tools to 4 and dropping the extra `view_cart` call cut avg tools `4.46 → 2.46`, cut Turn-1 prompt tokens by **46%**, and dropped failovers to `0`. Adding multi-word keyword fallback in `catalog.ts` fixed multi-word queries while showing an honest catalog gap: Pune has `0` Biryani dishes.
+- **Step 12 (`34/40`, `2` violations → `37/40 = 92.5%`, `0` violations):** The full 40-intent run caught 2 budget breaches (`#13` `"dessert under 150"` hit `₹200`; `#35` `"dinner under 350"` hit `₹1028`) when profiles had no `default_budget` and the model skipped `max_total`. Extracting inline rupee caps in `extractMaxBudgetCap()` and clamping `max_price` / `max_total` in `guards.ts` brought violations to `0`. The remaining 3 misses (`#5`, `#15`, `#29`) all ask for Biryani in Pune or Delhi, where `data/dishes.json` has zero Biryani dishes.
+
+---
+
+## Trade-offs & What I Would Do Next
+
+- **Trade-offs:** In-memory circuit breakers and Open-Meteo caches reset per serverless instance; Groq Whisper (`100` RPD) falls back to browser Web Speech (Chrome/Edge) and typing; `EMAIL_TAKEN` on signup favors clear form errors over hiding existing emails.
+- **Next:** Move circuit breakers and weather caches to Redis, add pin-code geocoding for user addresses, and run nightly evals against live deployments in CI.

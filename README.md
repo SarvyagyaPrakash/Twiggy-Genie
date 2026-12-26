@@ -19,9 +19,9 @@
   <img alt="Node 22 or newer" src="https://img.shields.io/badge/Node-22%2B-334155?style=flat-square" />
 </p>
 
-Most food-ordering chatbots ask you to trust the model. Twiggy Genie does the opposite. You can ask for "something spicy under ₹300, no peanuts, arriving in 30 minutes" in English or Hinglish; the model is free to search, suggest and build a cart, but it cannot slip an unsafe dish into that cart or send the order on its own. Those calls are made by deterministic TypeScript and Postgres transactions, not by prompt wording.
+Most food-ordering chatbots ask you to trust the AI. Twiggy Genie does the opposite: the AI can search and suggest food, but plain TypeScript and Postgres transactions check every diet, allergen, and budget rule and lock every order behind a one-time confirmation receipt before anything is placed.
 
-It ships as three surfaces that share one backend: a Next.js web app (`/genie`, `/try`, `/orders`, group tables), a remote MCP server at `/mcp` with 12 tools, and a REST commerce API. The seeded catalog covers 120 restaurants and 3,000 dishes across six Indian cities. Everything runs on free tiers, and the order lifecycle is simulated — no real kitchens and no payment provider are attached.
+**In 3 sentences:** Ask for "something spicy under ₹300, no peanuts, arriving in 30 minutes" in English, Hinglish, or voice across 6 Indian cities (120 restaurants, 3,000 dishes). The chat app calls our own 12-tool MCP server over HTTP and issues a one-time `confirmation_id`—like a stamped paper receipt tied to your exact basket—so nothing can be ordered until you say yes. It runs on free-tier Gemini, Groq, and OpenRouter models with a zero-LLM Quick Order backup, live SSE tracking, weather picks, and Group Table links (order progress is simulated, with no real kitchens or payments).
 
 **Jump to:** [Try it live](#try-it-live) · [What you get](#what-you-get) · [Quick start](#quick-start) · [Configuration](#configuration) · [Using it](#using-it) · [Tests and evals](#tests-evals-and-checks) · [Contributing](#contributing)
 
