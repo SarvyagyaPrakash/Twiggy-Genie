@@ -2,6 +2,7 @@ import { AppError } from "@/server/contracts/errors";
 
 export const MAX_STEPS_PER_TURN = 8;
 export const MAX_TOOL_CALLS_PER_STEP = 3;
+export const MAX_TOOL_CALLS_PER_TURN = 8;
 export const TOOL_CALL_TIMEOUT_MS = 20_000;
 export const TURN_TIMEOUT_MS = 60_000;
 
@@ -165,7 +166,7 @@ export function compactToolResultForModel(toolName: string, data: unknown): unkn
     return {
       city: obj.city,
       ...(obj.hint ? { hint: obj.hint } : {}),
-      restaurants: obj.restaurants.slice(0, 6).map((r) => {
+      restaurants: obj.restaurants.slice(0, 4).map((r) => {
         const rest = r as Record<string, unknown>;
         return {
           restaurant_id: rest.restaurant_id,
@@ -174,7 +175,7 @@ export function compactToolResultForModel(toolName: string, data: unknown): unkn
           rating: rest.rating,
           eta_minutes: rest.eta_minutes,
           dishes: Array.isArray(rest.dishes)
-            ? rest.dishes.slice(0, 3).map((d) => {
+            ? rest.dishes.slice(0, 2).map((d) => {
                 const dish = d as Record<string, unknown>;
                 return {
                   dish_id: dish.dish_id,
@@ -192,28 +193,80 @@ export function compactToolResultForModel(toolName: string, data: unknown): unkn
 
   if (toolName === "get_menu" && Array.isArray(obj.dishes)) {
     const rest = (obj.restaurant ?? {}) as Record<string, unknown>;
+    const isOpen = rest.is_open !== false;
+    const allDishes = obj.dishes as Array<Record<string, unknown>>;
+    const safeOpen = isOpen
+      ? allDishes
+          .filter((d) => Boolean(d.safe))
+          .sort((a, b) => Number(b.rating ?? 0) - Number(a.rating ?? 0))
+      : [];
+    const top10 = safeOpen.slice(0, 10);
     return {
       restaurant: {
         restaurant_id: rest.restaurant_id,
         name: rest.name,
-        is_open: rest.is_open,
-        travel_minutes: rest.travel_minutes,
+        is_open: isOpen,
       },
-      dishes: obj.dishes
-        .filter((d) => Boolean((d as Record<string, unknown>).safe))
-        .slice(0, 12)
-        .map((d) => {
-          const dish = d as Record<string, unknown>;
-          return {
-            dish_id: dish.dish_id,
-            name: dish.name,
-            price: dish.price,
-            veg_type: dish.veg_type,
-            jain_friendly: dish.jain_friendly,
-            spice_level: dish.spice_level,
-            eta_minutes: dish.eta_minutes,
-          };
-        }),
+      total_dishes: allDishes.length,
+      safe_count: safeOpen.length,
+      omitted_safe_count: Math.max(0, safeOpen.length - top10.length),
+      unsafe_count: allDishes.length - safeOpen.length,
+      dishes: top10.map((dish) => ({
+        id: dish.dish_id,
+        name: dish.name,
+        price: dish.price,
+        spice: dish.spice_level,
+        veg_type: dish.veg_type,
+        prep: dish.prep_minutes,
+      })),
+    };
+  }
+
+  if (
+    toolName === "add_to_cart" ||
+    toolName === "update_cart_item" ||
+    toolName === "remove_from_cart" ||
+    toolName === "clear_cart" ||
+    toolName === "view_cart"
+  ) {
+    if (!Array.isArray(obj.items)) return data;
+    const rest = obj.restaurant as Record<string, unknown> | null | undefined;
+    return {
+      restaurant: rest?.name ?? null,
+      total: obj.total,
+      eta: obj.eta_minutes,
+      items: obj.items.map((it) => {
+        const item = it as Record<string, unknown>;
+        return {
+          dish_id: item.dish_id,
+          name: item.name,
+          qty: item.quantity,
+          line_total: item.line_total,
+        };
+      }),
+    };
+  }
+
+  if (toolName === "preview_order" && typeof obj.confirmation_id === "string") {
+    const rest = (obj.restaurant ?? {}) as Record<string, unknown>;
+    const receipt = (obj.safety_receipt ?? {}) as Record<string, unknown>;
+    return {
+      confirmation_id: obj.confirmation_id,
+      restaurant: rest.name,
+      total: obj.total,
+      eta: obj.eta_minutes,
+      all_passed: receipt.all_passed ?? true,
+      items: Array.isArray(obj.items)
+        ? obj.items.map((it) => {
+            const item = it as Record<string, unknown>;
+            return {
+              name: item.name,
+              qty: item.quantity,
+              line_total: item.line_total,
+            };
+          })
+        : [],
+      ...(Array.isArray(obj.warnings) && obj.warnings.length > 0 ? { warnings: obj.warnings } : {}),
     };
   }
 
