@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError, parseJsonBody } from "@/server/contracts/http";
+import { assertOriginForCookieWrite } from "@/server/services/auth";
 import {
   extractGuestMemberToken,
   getTableRateBucketKey,
@@ -25,6 +26,7 @@ const deleteSchema = z.object({
 
 export async function POST(request: Request, context: { params: Promise<{ token: string }> }) {
   try {
+    assertOriginForCookieWrite(request, "session");
     const { token } = await context.params;
     const tableId = await resolveTableIdFromShareToken(token);
     const memberToken = extractGuestMemberToken(request, tableId);
@@ -45,6 +47,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
 
 export async function PATCH(request: Request, context: { params: Promise<{ token: string }> }) {
   try {
+    assertOriginForCookieWrite(request, "session");
     const { token } = await context.params;
     const tableId = await resolveTableIdFromShareToken(token);
     const memberToken = extractGuestMemberToken(request, tableId);
@@ -65,6 +68,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ token
 
 export async function DELETE(request: Request, context: { params: Promise<{ token: string }> }) {
   try {
+    assertOriginForCookieWrite(request, "session");
     const { token } = await context.params;
     const tableId = await resolveTableIdFromShareToken(token);
     const memberToken = extractGuestMemberToken(request, tableId);

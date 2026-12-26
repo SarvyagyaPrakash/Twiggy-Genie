@@ -256,7 +256,7 @@ describe("integration: security hardening — IDOR, cookie flags, XSS/HTML safet
     const joinRes = await guestJoinRoute(
       new Request(`http://localhost/api/t/${shareTok}/join`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", origin: "http://localhost" },
         body: JSON.stringify({
           display_name: "<script>alert('xss')</script>",
           diet: "veg",

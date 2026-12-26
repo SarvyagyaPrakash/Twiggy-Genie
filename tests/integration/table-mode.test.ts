@@ -93,7 +93,7 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
     const joinARes = await guestJoinRoute(
       new Request(`http://localhost/api/t/${shareTok}/join`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", origin: "http://localhost" },
         body: JSON.stringify({ display_name: "Aarav", diet: "veg", allergens: ["peanut"] }),
       }),
       { params: Promise.resolve({ token: shareTok }) }
@@ -120,7 +120,11 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
     const blockedA = await guestAddItem(
       new Request(`http://localhost/api/t/${shareTok}/items`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-table-member": guestATok },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          "x-table-member": guestATok,
+        },
         body: JSON.stringify({ dish_id: "D0010", quantity: 1 }),
       }),
       { params: Promise.resolve({ token: shareTok }) }
@@ -130,7 +134,11 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
     const addedA = await guestAddItem(
       new Request(`http://localhost/api/t/${shareTok}/items`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-table-member": guestATok },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          "x-table-member": guestATok,
+        },
         body: JSON.stringify({ dish_id: "D0001", quantity: 1 }),
       }),
       { params: Promise.resolve({ token: shareTok }) }
@@ -144,7 +152,7 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
     const joinBRes = await guestJoinRoute(
       new Request(`http://localhost/api/t/${shareTok}/join`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", origin: "http://localhost" },
         body: JSON.stringify({ display_name: "Diya", diet: "veg", allergens: ["gluten"] }),
       }),
       { params: Promise.resolve({ token: shareTok }) }
@@ -161,7 +169,11 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
     const addedB = await guestAddItem(
       new Request(`http://localhost/api/t/${shareTok}/items`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-table-member": guestBTok },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          "x-table-member": guestBTok,
+        },
         body: JSON.stringify({ dish_id: "D0010", quantity: 1 }),
       }),
       { params: Promise.resolve({ token: shareTok }) }
@@ -172,7 +184,11 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
     const idorPatch = await guestPatchItem(
       new Request(`http://localhost/api/t/${shareTok}/items`, {
         method: "PATCH",
-        headers: { "content-type": "application/json", "x-table-member": guestBTok },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          "x-table-member": guestBTok,
+        },
         body: JSON.stringify({ item_id: guestAItemId, quantity: 3 }),
       }),
       { params: Promise.resolve({ token: shareTok }) }
@@ -182,7 +198,11 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
     const idorDelete = await guestDeleteItem(
       new Request(`http://localhost/api/t/${shareTok}/items`, {
         method: "DELETE",
-        headers: { "content-type": "application/json", "x-table-member": guestBTok },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          "x-table-member": guestBTok,
+        },
         body: JSON.stringify({ item_id: guestAItemId }),
       }),
       { params: Promise.resolve({ token: shareTok }) }
@@ -265,7 +285,7 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
       const jr = await guestJoinRoute(
         new Request(`http://localhost/api/t/${shareTok}/join`, {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", origin: "http://localhost" },
           body: JSON.stringify({ display_name: `Guest ${i}`, diet: "veg", allergens: [] }),
         }),
         { params: Promise.resolve({ token: shareTok }) }
@@ -278,7 +298,7 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
     const fullRes = await guestJoinRoute(
       new Request(`http://localhost/api/t/${shareTok}/join`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", origin: "http://localhost" },
         body: JSON.stringify({ display_name: "Guest 9", diet: "veg", allergens: [] }),
       }),
       { params: Promise.resolve({ token: shareTok }) }
@@ -289,7 +309,11 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
     const add20 = await guestAddItem(
       new Request(`http://localhost/api/t/${shareTok}/items`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-table-member": guestTokens[0] },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          "x-table-member": guestTokens[0],
+        },
         body: JSON.stringify({ dish_id: "D0001", quantity: 20 }),
       }),
       { params: Promise.resolve({ token: shareTok }) }
@@ -299,7 +323,11 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
     const over20 = await guestAddItem(
       new Request(`http://localhost/api/t/${shareTok}/items`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-table-member": guestTokens[0] },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          "x-table-member": guestTokens[0],
+        },
         body: JSON.stringify({ dish_id: "D0002", quantity: 1 }),
       }),
       { params: Promise.resolve({ token: shareTok }) }
@@ -368,5 +396,99 @@ describe("integration: Group Table Mode safety, IDOR, expiry, close, and limits 
       params: Promise.resolve({ token: shareTok }),
     });
     expect(closedView.status).toBe(410);
+  });
+
+  it("refuses foreign or missing Origin on guest table writes (403) while own Origin works", async () => {
+    const host = await makeHost();
+    const startRes = await startTableRoute(
+      new Request("http://localhost/api/tables", {
+        method: "POST",
+        headers: { authorization: `Bearer ${host.token}`, "content-type": "application/json" },
+        body: JSON.stringify({ restaurant_id: "R001" }),
+      })
+    );
+    expect(startRes.status).toBe(201);
+    const { share_token: shareTok } = (
+      (await startRes.json()) as {
+        data: { share_token: string };
+      }
+    ).data;
+
+    // Foreign Origin on /join -> 403
+    const foreignJoin = await guestJoinRoute(
+      new Request(`http://localhost/api/t/${shareTok}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://evil.example" },
+        body: JSON.stringify({ display_name: "Mallory", diet: "veg", allergens: [] }),
+      }),
+      { params: Promise.resolve({ token: shareTok }) }
+    );
+    expect(foreignJoin.status).toBe(403);
+
+    // Missing Origin on /join -> 403
+    const missingJoin = await guestJoinRoute(
+      new Request(`http://localhost/api/t/${shareTok}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ display_name: "Mallory", diet: "veg", allergens: [] }),
+      }),
+      { params: Promise.resolve({ token: shareTok }) }
+    );
+    expect(missingJoin.status).toBe(403);
+
+    // Own Origin on /join -> 200
+    const ownJoin = await guestJoinRoute(
+      new Request(`http://localhost/api/t/${shareTok}/join`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost" },
+        body: JSON.stringify({ display_name: "Priya", diet: "veg", allergens: [] }),
+      }),
+      { params: Promise.resolve({ token: shareTok }) }
+    );
+    expect(ownJoin.status).toBe(200);
+    const memberTok = ((await ownJoin.json()) as { member_token: string }).member_token;
+
+    // Foreign Origin on POST/PATCH/DELETE /items -> 403
+    const foreignPost = await guestAddItem(
+      new Request(`http://localhost/api/t/${shareTok}/items`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://evil.example",
+          "x-table-member": memberTok,
+        },
+        body: JSON.stringify({ dish_id: "D0001", quantity: 1 }),
+      }),
+      { params: Promise.resolve({ token: shareTok }) }
+    );
+    expect(foreignPost.status).toBe(403);
+
+    const foreignPatch = await guestPatchItem(
+      new Request(`http://localhost/api/t/${shareTok}/items`, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://evil.example",
+          "x-table-member": memberTok,
+        },
+        body: JSON.stringify({ item_id: "00000000-0000-0000-0000-000000000001", quantity: 2 }),
+      }),
+      { params: Promise.resolve({ token: shareTok }) }
+    );
+    expect(foreignPatch.status).toBe(403);
+
+    const foreignDelete = await guestDeleteItem(
+      new Request(`http://localhost/api/t/${shareTok}/items`, {
+        method: "DELETE",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://evil.example",
+          "x-table-member": memberTok,
+        },
+        body: JSON.stringify({ item_id: "00000000-0000-0000-0000-000000000001" }),
+      }),
+      { params: Promise.resolve({ token: shareTok }) }
+    );
+    expect(foreignDelete.status).toBe(403);
   });
 });

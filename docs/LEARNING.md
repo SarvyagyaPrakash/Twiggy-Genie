@@ -643,3 +643,12 @@
 - **How I can check it:** Run `npm run test:unit` (`llm-chain.test.ts`), `npx vitest run tests/integration/hardening.test.ts`, and `npm test`.
 - **1 question a judge might ask:** _Why hash the client IP with `AUTH_SECRET` and reuse `login_attempts` instead of storing raw IPs in a new table?_
   Hashing with `AUTH_SECRET` avoids storing raw user IP addresses in the database (privacy) while still enforcing per-network limits, and reusing `login_attempts` avoids an unnecessary production schema migration.
+
+## Final Fix Round STEP 6 — Origin checks on guest table writes
+
+- **What:** Added `assertOriginForCookieWrite(request, "session")` to `POST /api/t/[token]/join` and `POST` / `PATCH` / `DELETE /api/t/[token]/items` (matching the host routes `/api/tables`, `/api/tables/[id]/close`, and `/api/tables/[id]/members/[memberId]`, which already enforce it). Added integration tests in `tests/integration/table-mode.test.ts` verifying foreign and missing `Origin` return `403 INVALID_ORIGIN` while own `Origin` succeeds.
+- **Why:** Guests on `/api/t/[token]/...` are identified by the table share token in the URL plus an `HttpOnly; SameSite=Lax` guest cookie (`twiggy_table_<tableId>`) set by `/join` (or `x-table-member` header). Because browsers send cookies automatically on cross-site requests, cookie-backed guest writes without an `Origin` check were vulnerable to CSRF if an attacker knew or guessed a table's share token.
+- **How it works:** `assertOriginForCookieWrite(request, "session")` requires an `Origin` header matching `${proto}://${host}` (missing or foreign `Origin` returns `403 INVALID_ORIGIN`), following the exact same policy as all other cookie-based writes in the app.
+- **How I can check it:** Run `npx vitest run tests/integration/table-mode.test.ts` and `npm test`, plus your two-device table test.
+- **1 question a judge might ask:** _Why check `Origin` on guest table routes if the URL already has a secret share token?_
+  Because `/join` sets a browser cookie (`twiggy_table_<id>`) that the browser automatically attaches on cross-site requests, and if a share token leaks (e.g., via browser history or a shared screenshot), `Origin` checking blocks malicious third-party sites from mutating the table cart on the guest's behalf.

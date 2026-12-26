@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleApiError, parseJsonBody } from "@/server/contracts/http";
 import { dietSchema } from "@/server/contracts/safety";
+import { assertOriginForCookieWrite } from "@/server/services/auth";
 import {
   extractGuestMemberToken,
   getTableRateBucketKey,
@@ -18,6 +19,7 @@ const joinSchema = z.object({
 
 export async function POST(request: Request, context: { params: Promise<{ token: string }> }) {
   try {
+    assertOriginForCookieWrite(request, "session");
     const { token } = await context.params;
     const tableId = await resolveTableIdFromShareToken(token);
     const existingMemberToken = extractGuestMemberToken(request, tableId);
