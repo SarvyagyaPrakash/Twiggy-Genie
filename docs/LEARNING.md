@@ -670,3 +670,12 @@
 - **How I can check it:** Run `npm run mcp:e2e -- https://twiggy-genie-sooty.vercel.app` and `curl -s https://twiggy-genie-sooty.vercel.app/api/health`.
 - **1 question a judge might ask:** _Why migrate production before pushing `main`?_
   Because additive migrations (new tables or nullable columns) are safe for the old code to run against, whereas pushing new code that reads `voice_rate_events` before the table exists would cause runtime database errors.
+
+## Final Fix Round STEP 9 — Demo order history on production
+
+- **What:** Added `--dry-run` to `scripts/seed-demo.ts`, seeded the 3 `@twiggy.test` demo accounts with 7 `DELIVERED` past orders on the production database, and verified live on `https://twiggy-genie-sooty.vercel.app`: logging in as `demo.veg@twiggy.test` (`200`), `GET /api/orders` returns `3` `DELIVERED` orders, and asking Genie `"my usual"` (`200`) calls `recall_usual` and offers `Mysore Masala Dosa` with the ₹600 budget check.
+- **Why:** Production demo accounts previously had 0 `DELIVERED` orders, so the "your usual" memory feature could not be demonstrated live.
+- **How it works:** `seed-demo.ts` only touches `@twiggy.test` users, is idempotent (skips users that already have a `DELIVERED` order), and uses `AUTH_SECRET` to HMAC-hash the historical confirmation records.
+- **How I can check it:** Run `npm run db:seed:demo -- --dry-run` or log into `https://twiggy-genie-sooty.vercel.app` as `demo.veg@twiggy.test` and ask Genie `"my usual"`.
+- **1 question a judge might ask:** _Why does `seed-demo.ts` require `AUTH_SECRET` when seeding past orders?_
+  Because every row in `confirmations` stores `token_hash` and `cart_hash` computed with `hashWithAuthSecret()` (HMAC-SHA256 using `AUTH_SECRET`), so even historical seeded confirmations match the production schema's security format without storing raw tokens.
