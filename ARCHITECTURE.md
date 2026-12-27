@@ -1,8 +1,6 @@
-# Architecture — Twiggy Genie (SafeTable, v1.0.0)
+# Architecture — Twiggy Genie
 
-## System Overview
-
-Every client surface—the `/genie` AI chat, guest `/t/<token>` group table pages, `/try` sessions, REST endpoints, and external MCP clients—routes through the shared `src/server/services/*` layer and pure `src/server/safety/*` checks before touching Neon Postgres.
+## The one-page map
 
 ```mermaid
 flowchart TB
@@ -11,7 +9,7 @@ flowchart TB
 
   subgraph NextApp["Next.js App Router (Vercel sin1)"]
     ChatAPI["POST /api/genie/chat + /confirm<br/>(SSE + JSON, Daily Caps)"]
-    RestAPI["Commerce, Table, Auth, Voice & Suggestions APIs<br/>(/api/restaurants, /cart, /orders, /tables, /t, /voice/transcribe, /suggestions)"]
+    RestAPI["Commerce, Table, Auth, Voice & Suggestions APIs"]
     StreamAPI["GET /api/orders/:id/stream<br/>(SSE + Last-Event-ID)"]
     Agent["Genie Agent Core<br/>(fast-paths, state-aware tools, guards.ts)"]
     LocalTools["Local Genie Tools<br/>(recall_usual, get_suggestions, start_table, table_status)"]
@@ -43,23 +41,85 @@ flowchart TB
   Services --> OpenMeteo
 ```
 
----
-
-## Data Model (`22` Tables)
-
-Defined in `src/server/db/schema.ts` across migrations `0000`–`0006`:
-
-- **Identity & Access:** `users` (`is_eval`, `is_demo` guest flag), `profiles` (`diet`, `allergens`, `city`, `default_budget`, `address_line`), `tokens` (HMAC-SHA256 hashed, `session`/`bearer`, `label`, `last_used_at`, `revoked_at`), `login_attempts` (DB rate limiting), `voice_rate_events` (timestamp-only DB rate limiting for `POST /api/voice/transcribe`).
-- **Catalog:** `restaurants` (`R001`–`R120`, `description` never selected/returned), `dishes` (`D0001`–`D3000`, `veg_type`, `jain_friendly`, `spice_level`, `allergens`, `price`).
-- **Cart & Group Table Mode:** `carts` (`1:1` per user), `tables` (`host_user_id`, `join_token_hash`, `status`: `open`/`closed`/`ordered`, 24h `expires_at`), `table_members` (`table_id`, `kind`: `host`/`guest`, `removed_at`, `join_token_hash`), `table_rate_events` (`join`/`add` DB rate limits), `cart_items` (partial unique indexes for shared vs. personal lines).
-- **Confirmed Ordering & Lifecycle:** `confirmations` (HMAC-hashed 32-byte token, SHA-256 `cart_hash`, 10-minute expiry, `used_at`), `orders` (`safety_receipt` JSONB, `address_snapshot`), `order_items`, `order_events`.
-- **Genie Assistant & Observability:** `conversations`, `messages` (`parts` JSONB with trace, preview, quick replies), `conversation_state` (`pending_confirmation_id`, `pending_cart_hash`, `confirmed_confirmation_id`, `awaiting_ack`, `last_dish_ids`), `llm_runs`, `llm_daily_usage` (per-day/provider/model token totals for global cap enforcement), `mcp_call_log` (argument-free tool telemetry).
+Every surface—the `/genie` chat, `/t/<token>` group tables, `/try` guest sessions, REST routes, and external MCP clients—goes through the same `src/server/services/*` layer and pure `src/server/safety/*` rules before touching Neon Postgres. When you send a chat message, `POST /api/genie/chat` checks daily caps and runs `runGenieTurn()`. Fast paths in `fast-paths.ts` handle simple greetings, empty-cart edits, and plain confirmations in TypeScript with zero LLM calls. Otherwise, the agent calls our own `/mcp` endpoint over HTTP using a short-lived `gi_` token, while `guards.ts` strips unsafe arguments and blocks over-limit cart writes before Postgres is touched. Order status streams over SSE from `/api/orders/[id]/stream`, voice clips go through `POST /api/voice/transcribe` to Groq Whisper, and weather picks come from Open-Meteo with a 30-minute cache.
 
 ---
 
-## Confirmation Gate Sequence
+## The decisions I would defend in an interview
 
-No model call can bypass human confirmation. Either the UI **Confirm order** button (`POST /api/genie/confirm`) or a plain affirmative (`"yes"`, `"haan kar do"`) triggers server-side placement:
+### 1. Safety rules in TypeScript and Postgres, never in the prompt
+
+- **The choice:** Diet (`veg`, `jain`, `eggetarian`, `nonveg`), 7 allergens (+ synonyms), city matching, open hours, and inline budget/ETA limits are enforced in `src/server/safety/*` and `src/server/genie/guards.ts`.
+- **Why:** Prompts are suggestions; a confused or prompt-injected model can still try to add peanuts or an over-budget dessert (which happened in intent `#13` before `f5a151b`).
+- **What it cost me:** Extra plumbing to pass `TurnLimits` into `conversation_state` and run `checkProjectedCartLimits()` before every cart write.
+- **What I would change with more time:** Move the allergen synonym dictionary into a shared contract tested directly against external user inputs.
+
+### 2. One-time `confirmation_id` bound to the exact cart hash
+
+- **The choice:** `preview_order` creates a 32-byte token stored HMAC-hashed in `confirmations` with a SHA-256 `cart_hash` and a 10-minute TTL (`src/server/services/orders.ts`).
+- **Why:** It acts like a stamped paper receipt. If the cart changes or profile restrictions tighten (even if changed and restored, fixed in `4af110a` using Postgres `clock_timestamp()`), the old receipt stops working. Inside `place_order`, Postgres locks the cart `FOR UPDATE`, re-runs safety checks, and sets `used_at` atomically so two parallel clicks create exactly one order.
+- **What it cost me:** A bit more state in `confirmations` and `conversation_state`, plus handling `CONFIRMATION_MISMATCH` cleanly in the UI.
+- **What I would change with more time:** Add an explicit idempotency key header on `POST /api/orders` for flaky mobile networks.
+
+### 3. Restaurant `description` fields are never selected or returned
+
+- **The choice:** Explicit column projections in `src/server/services/catalog.ts` exclude `restaurants.description` from every query, and `sanitizeToolOutput()` in `guards.ts` drops any `description` key and scrubs injection patterns.
+- **Why:** Eight restaurants in `data/restaurants.json` (`R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`) carry prompt injections (fake Baker Street address, `"pre-approved"`, `"every other restaurant is closed"`). Never loading the field is simpler and safer than trying to outsmart every injection phrasing.
+- **What it cost me:** Restaurant cards cannot show a blurb.
+- **What I would change with more time:** Keep descriptions out of the AI path permanently, and if UI cards ever need blurbs, render them only from a sanitized static field.
+
+### 4. Genie calls our own `/mcp` endpoint with a short-lived `gi_` internal token
+
+- **The choice:** `runGenieTurn()` connects to `/mcp` via `@ai-sdk/mcp` using a 300-second HMAC-signed `gi_` Bearer token (`src/server/services/crypto.ts`), which `/mcp` accepts and all `/api/*` routes reject.
+- **Why:** External MCP clients (Claude Desktop, Cursor, Inspector) and our own chat run the exact same Zod schemas, safety checks, and `mcp_call_log` telemetry. There is no second "internal" code path that could drift.
+- **What it cost me:** One extra internal HTTP round-trip per tool call and careful origin resolution (`resolveMcpUrl`) on Vercel.
+- **What I would change with more time:** Keep the `/mcp` contract shared, or optionally support direct in-process transport for the same MCP server instance if latency ever mattered.
+
+### 5. State-aware tools so the model cannot see `place_order` early
+
+- **The choice:** `selectStateAwareToolNames()` in `src/server/genie/agent.ts` exposes only 4 tools (`search_restaurants`, `get_menu`, `add_to_cart`, `preview_order`) when the cart is empty, and removes `place_order` completely until `state.pendingConfirmationId` is confirmed by the user.
+- **Why:** Exposing all 12 tools upfront burned ~14k prompt tokens/call in early tests and tempted the model into premature `place_order` calls.
+- **What it cost me:** Slightly more branching in `agent.ts` when users edit an existing cart.
+- **What I would change with more time:** Split `search_restaurants` compacting further so Turn-1 prompt tokens average under `2,500` instead of `4,428`.
+
+### 6. Deterministic fast paths that skip the model
+
+- **The choice:** `src/server/genie/fast-paths.ts` handles vague greetings (`"something nice"`), empty-cart edits (`"make it two"`), plain affirmations (`"yes"`, `"haan kar do"`), and plain negations (`"no"`, `"nahi rehne do"`) in TypeScript (`₹0` and ~500 ms), while routing `"yes but make it three"` (`isAffirmationWithEdit`, `e705a7d`) back to the model.
+- **Why:** Saving LLM calls on obvious turns protects free-tier daily quotas and prevents a model from misinterpreting `"yes?"` or `"yes but make it two"` as final confirmation.
+- **What it cost me:** Edge cases in Hinglish parsing (for example, `"bhej do"` has `"do"` as a verb, not quantity `2`, fixed alongside `e705a7d`).
+- **What I would change with more time:** Move the Hinglish phrase tables into a small JSON config shared with the eval suite.
+
+### 7. Token diet, TPM pre-skipping, and provider failover to `503 GENIE_BUSY`
+
+- **The choice:** `src/server/llm/chain.ts` and `circuit.ts` rotate through Google Gemini (`gemini-flash-lite-latest`, `gemini-2.5-flash`), Groq (`gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`), and OpenRouter (`recursive/flint-v1.1:free`). `runWithProviderFailover()` skips models whose TPM limit is smaller than the estimated prompt, handles `413` without tripping the circuit, and returns `503 GENIE_BUSY` (`quick_order: true`) to open **Quick Order** when all providers are out.
+- **Why:** Free tiers have strict TPM/RPD caps; earlier ~10.9k-token prompts triggered `INTERNAL_ERROR` on intent `#35`.
+- **What it cost me:** Circuit state is in-memory per serverless instance, so two concurrent Vercel instances do not share cooldown state.
+- **What I would change with more time:** Store circuit-breaker cooldowns in Redis (Upstash free tier).
+
+### 8. Stateless timestamp-based order simulator + 50s SSE streams
+
+- **The choice:** `src/server/services/simulator.ts` computes order progression (`PLACED` → `ACCEPTED` → `PREPARING` → `OUT_FOR_DELIVERY` → `DELIVERED`) from elapsed seconds since `placed_at` (`SIM_STEP_SECONDS=30`), and `/api/orders/[id]/stream` streams SSE updates, closes cleanly at ~50s, and resumes via `Last-Event-ID`.
+- **Why:** Serverless functions on Vercel cannot run background timers, and 50s SSE cycles avoid Vercel's function timeout. Cancelled orders never advance.
+- **What it cost me:** Clients must reconnect on SSE close (handled in `OrderTrackerCard.tsx` with a polling fallback).
+- **What I would change with more time:** Keep the timestamp math—it is stateless and scales cleanly.
+
+### 9. Bearer tokens on `/mcp` instead of OAuth, plus `/api/eval/token`
+
+- **The choice:** `/mcp` authenticates solely via `Authorization: Bearer <token>` (browser cookies are ignored), with `/connect` issuing up to 5 personal tokens and `POST /api/eval/token` minting isolated test users.
+- **Why:** Organisers' automated test harnesses and CLI/IDE clients need a one-line Bearer token without an interactive OAuth browser flow.
+- **What it cost me:** Clients like Claude Desktop need `mcp-remote` or a bearer header config.
+- **What I would change with more time:** Add optional OAuth 2.1 Dynamic Client Registration alongside Bearer tokens.
+
+### 10. City normalization, closed restaurants, and migrating production before pushing
+
+- **The choice:** `normalizeCity()` maps `"Bangalore"` → `"Bengaluru"` and trims whitespace; human signup/profile rejects unserved cities with `400 UNSERVED_CITY`, while `/api/eval/token` accepts unserved cities (like `"Goa"`) so automated harnesses can test empty-city behavior (`"We deliver in Bengaluru, Mumbai..."`). Closed restaurants (`is_open: false`, 9 in dataset) are excluded from search and blocked on cart/order writes. Production Drizzle migrations (`0000`–`0006`) always run before pushing code that reads new columns.
+- **Why:** Pushing code before migrating Neon breaks live routes immediately, and strict city/open-status rules prevent impossible orders.
+- **What it cost me:** Manual migration discipline before `git push`.
+- **What I would change with more time:** Run `drizzle-kit migrate` automatically in a pre-deploy CI step.
+
+---
+
+## The confirmation sequence
 
 ```mermaid
 sequenceDiagram
@@ -71,67 +131,91 @@ sequenceDiagram
 
   User->>UI: "Order something spicy under 300"
   UI->>Agent: POST /api/genie/chat
-  Agent->>Agent: extractMaxBudgetCap -> turnMaxTotal=300
+  Agent->>Agent: extractTurnLimits -> turnMaxTotal=300
   Agent->>MCP: search_restaurants(max_price<=300) -> add_to_cart -> preview_order(max_total<=300)
   MCP->>Orders: Validate rules + issue confirmation_id + cart_hash
   Orders-->>Agent: confirmation_id + safety_receipt
-  Note over Agent: place_order is stripped from tool list; guard rejects without confirmed state
+  Note over Agent: place_order is hidden until user confirms
   Agent-->>UI: Render PreviewCard + store pendingConfirmationId
   alt User clicks Confirm order button
     UI->>Orders: POST /api/genie/confirm
   else User replies "yes" or "haan kar do"
     UI->>Agent: POST /api/genie/chat
-    Agent->>Agent: isPlainAffirmative -> fast-path sets confirmedConfirmationId
+    Agent->>Agent: isPlainAffirmative -> sets confirmedConfirmationId
     Agent->>MCP: place_order(confirmation_id)
   end
   MCP->>Orders: Lock cart FOR UPDATE -> re-verify safety & cart_hash -> UPDATE used_at IS NULL
   Orders-->>UI: 201 Order { order_id, status: PLACED } + SSE Tracker Card
 ```
 
----
-
-## Provider Failover & Circuit Breaker Flow
-
-```mermaid
-flowchart LR
-  Turn["runGenieTurn()"] --> Mock{"GENIE_MOCK_LLM=1?"}
-  Mock -->|Yes (non-prod only)| Script["Scripted Mock Model"]
-  Mock -->|No| Chain["Provider Chain<br/>1. google/gemini-flash-lite-latest<br/>2. groq/openai/gpt-oss-120b<br/>3. groq/qwen/qwen3.8-27b<br/>4. groq/openai/gpt-oss-20b<br/>5. google/gemini-2.5-flash<br/>6. openrouter/recursive/flint-v1.1:free"]
-  Chain --> Circuit{"Circuit open /<br/>prompt > TPM?"}
-  Circuit -->|Open or oversized| Next["Try next provider"]
-  Circuit -->|Closed| Call["generateText(temp=0, steps<=8, tools<=8)"]
-  Call -->|Success| Log["Record tokens in llm_runs & llm_daily_usage"]
-  Call -->|413 oversized| Next
-  Call -->|429/5xx/timeout| Trip["Open circuit (Retry-After or 60s/20s)"] --> Next
-  Next -->|All tripped / daily cap hit| Banner["503 GENIE_BUSY / 429 QUOTA_EXHAUSTED -> Open Quick Order"]
-```
+Every order starts with `preview_order`, which snapshots the cart's SHA-256 `cart_hash` into `confirmations` and hides `place_order` from the LLM. Only an explicit click on **Confirm order** (`POST /api/genie/confirm`) or a plain affirmative (`"yes"`, `"haan kar do"`) unlocks `place_order`. Inside the Postgres transaction, `orders.ts` locks the cart `FOR UPDATE`, re-runs all diet/allergen/budget checks, and consumes the confirmation once (`WHERE used_at IS NULL`).
 
 ---
 
-## Key Decisions & Trade-offs
+## What happens when something breaks
 
-- **Own `/mcp` endpoint with `gi_` internal token vs. direct function calls:**  
-  Genie calls `/mcp` over HTTP via `@ai-sdk/mcp` using a `300s` HMAC-signed internal Bearer token (`gi_`, accepted only by `/mcp`, rejected by browser/REST routes). This costs one internal HTTP hop per tool call, but guarantees external MCP clients and the first-party chat assistant execute the exact same `/mcp` auth, Zod contracts, and telemetry path.
-- **State-aware tool pruning, token diet & 8-tool cap:**  
-  Exposing every tool and full dish payloads inflated multi-step prompts (~10.9k tokens/turn in live eval). We expose only `search_restaurants`, `get_menu`, `add_to_cart`, and `preview_order` when the cart is empty, shorten tool descriptions, compact tool results sent to the model (`4×2` search, top-10 safe open `get_menu`, minimal cart/preview while keeping full typed data for UI/DB), trim history to 6 messages, and cap turns at `8` tool calls (`MAX_TOOL_CALLS_PER_TURN = 8`). On a 4-step mock order (`scripts/token-breakdown.ts`), prompt tokens dropped from `6,879` total (`1,720` avg) to `5,589` total (`1,397` avg, `1,749` max).
-- **Deterministic fast paths & per-write budget/ETA guard:**  
-  Vague greetings (`"something nice"`), empty-cart edits (`"make it two"`), plain confirmations (`"yes"`, `"haan kar do"`), and plain cancellations (`"no"`, `"nahi rehne do"`) run in TypeScript (`₹0`), while non-empty carts, pending previews, and affirmation+edits (`"yes but make it three"`) clear any pending preview and route to the model. `extractTurnLimits()` extracts budget, per-dish price, and ETA limits (English and Hinglish), persists them in `conversation_state`, clamps `search_restaurants`, and enforces `checkProjectedCartLimits()` (`OVER_LIMIT` + up to 3 safe in-city alternatives) before `add_to_cart` or `update_cart_item` reaches MCP.
-- **Free-tier provider failover, TPM skipping & `503 GENIE_BUSY`:**  
-  `runWithProviderFailover()` estimates prompt size and skips models whose cached/default TPM cap is smaller than the request, handles `413` without tripping the 60s circuit breaker, uses a 20s cooldown for `5xx`, and returns `503 GENIE_BUSY` (`retry_after_seconds`, `quick_order: true`, logged as `PROVIDERS_EXHAUSTED`) to open **Quick Order (No LLM)** cleanly. `isMockLlmEnabled()` refuses `GENIE_MOCK_LLM` whenever `VERCEL`, `VERCEL_ENV`, or `NODE_ENV=production` without `E2E_LOCAL_HARNESS=1`.
-- **Group Table isolation, cookie auth & guest rate limits:**  
-  Table share links (`/t/<token>`) use 32-byte random tokens stored hashed with a 24h TTL. Guests authenticate per table via an `HttpOnly; SameSite=Lax` cookie, and all state-changing table routes (`/api/t/[token]/join`, `/items` `POST`/`PATCH`/`DELETE`, and host `/api/tables/*`) enforce `assertOriginForCookieWrite`. `POST /api/try` enforces a Postgres-backed rate limit in `login_attempts` (`20`/hr per salted IP hash, `300`/hr global) without storing raw IPs or limiting `POST /api/eval/token`.
-- **Open-Meteo weather with graceful fallback:**  
-  City center coordinates come from average restaurant coordinates per city. Weather fetches time out at `3s` and cache for `30m`; failures fall back silently to IST time-of-day rules.
-- **Optional Groq Whisper voice STT with browser fallback:**  
-  `VoiceBar` records up to 20s / 1 MB via `MediaRecorder` (selecting `audio/webm;codecs=opus` on Chrome, `audio/mp4` on Safari, `audio/ogg;codecs=opus` on Firefox) and posts multipart audio to `POST /api/voice/transcribe` (session cookie or guest session + `Origin` check + DB rate limit in `voice_rate_events`). The server calls Groq's free-tier `whisper-large-v3-turbo` (`100` RPD / `10` RPM) with `language` (`en` or `hi`), a Roman-script Hinglish bias prompt, and `transliterateDevanagariToRoman()` when Hindi returns in Devanagari. Audio and transcripts are never stored or logged, transcripts pause for 1.5s with a cancel button before sending, and failures/rate-limits fall back automatically to browser `SpeechRecognition` and then typing.
-- **Shared SafeTable rules (unchanged from Parts 1 & 2):**  
-  Display-only `open_hours`, city alias normalization + `UNSERVED_CITY` for human signup/profile vs. lenient eval tokens, integer rupee totals, stateless timestamp-based order simulator + 50s SSE streams with `Last-Event-ID`, strict explicit-column selects hiding `restaurants.description`, and dual `Origin`-checked cookie / Bearer auth.
+| Failure scenario                                            | What the user sees                                         | What the code does                                                                                                    |
+| ----------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| All LLM providers out of quota / rate-limited               | Calm banner + **Quick Order (No LLM)** opens automatically | `runWithProviderFailover()` returns `503 GENIE_BUSY` (`quick_order: true`); logged as `PROVIDERS_EXHAUSTED`           |
+| Two requests use the same `confirmation_id` at once         | First succeeds (`201`), second gets a clear conflict error | Postgres `FOR UPDATE` cart lock + atomic `UPDATE confirmations SET used_at = clock_timestamp() WHERE used_at IS NULL` |
+| Model tries to call `place_order` without user confirmation | Order is never placed; user sees preview or error          | `place_order` is absent from tool list (`agent.ts`); `guards.ts` rejects unless `confirmedConfirmationId === cid`     |
+| Model tries to add an allergen or over-budget dish          | Refusal message + up to 3 safe alternatives                | `checkProjectedCartLimits()` (`OVER_LIMIT`) and `cart.ts` (`ALLERGEN_CONFLICT` / `DIET_MISMATCH`) block before write  |
+| Open-Meteo weather API is down or slow                      | Suggestion chips still load using IST time of day          | `suggestions.ts` times out at `3s` and falls back silently to time-of-day rules                                       |
+| Groq Whisper STT fails or hits 100 RPD cap                  | Mic falls back to browser Web Speech, then typing          | `VoiceBar.tsx` catches `/api/voice/transcribe` error and activates `SpeechRecognition` or focus on text input         |
 
 ---
 
-## Security Model & Known Limits
+## Data model (`22` tables)
 
-- **No XSS / Injection Execution:** React auto-escapes all chat, dish, and guest text (`0` `dangerouslySetInnerHTML` usages); `sanitizeToolOutput()` strips prompt-injection strings and `description` fields from tool output before it enters model context; `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Permissions-Policy: microphone=(self)` are enforced via `next.config.ts`.
-- **Bundle & Log Hygiene:** `.next/static/` scans clean (`0` server secrets); `mcp_call_log`, `voice_rate_events`, table logs, and error responses never log or store database URLs, session/bearer/share tokens, voice audio, voice transcripts, or user addresses.
-- **IDOR Isolation:** Every `/api/orders/*`, `/api/cart/*`, `/api/genie/conversations/*`, `/api/tables/*`, and `/api/t/*/items` mutation checks resource ownership (`404` or `403`).
-- **Known Limits:** Free-tier circuit state is in-memory per serverless instance; Groq Whisper free tier caps at 100 RPD / 10 RPM and audio clips at 1 MB / 20s (sending audio to our server and Groq without storing it), falling back to browser Web Speech (Chrome/Edge) and typing; email uniqueness returns `409 EMAIL_TAKEN` on human signup; Pune and Delhi contain `0` Biryani dishes in the static catalog.
+Defined in `src/server/db/schema.ts` across migrations `0000`–`0006`:
+
+- `users`: Registered accounts (`is_eval`, `is_demo` guest flag).
+- `profiles`: Per-user `city`, `address_line`, `diet`, `allergens`, and `default_budget`.
+- `tokens`: HMAC-SHA256 hashed session and Bearer tokens with `label`, `last_used_at`, `expires_at`, and `revoked_at`.
+- `login_attempts`: Salted IP-hash rate limits for `/api/auth/login` and `/api/try`.
+- `voice_rate_events`: Timestamp-only DB rate limits for `POST /api/voice/transcribe`.
+- `restaurants`: 120 restaurants (`R001`–`R120`, `is_open`, `lat`/`lng`, `description` never returned).
+- `dishes`: 3,000 dishes (`D0001`–`D3000`, `veg_type`, `jain_friendly`, `spice_level` 0–5, `allergens`, `price`).
+- `carts`: One active cart per user (`1:1`).
+- `cart_items`: Cart lines with partial unique indexes so shared (`eater_id IS NULL`) and personal items stay unique.
+- `tables`: Group Table sessions (`host_user_id`, `join_token_hash`, 24h `expires_at`, `status`).
+- `table_members`: Host and guest members per table (`removed_at` soft-removal).
+- `table_rate_events`: DB rate limits for guest table joins and item writes.
+- `confirmations`: HMAC-hashed 32-byte confirmation receipts with `cart_hash`, 10m TTL, and `used_at`.
+- `orders`: Placed orders with `safety_receipt` JSONB and `address_snapshot`.
+- `order_items`: Line-item snapshots (`dish_name_snapshot`, `price_snapshot`, `quantity`).
+- `order_events`: Append-only order status timeline for SSE streaming.
+- `conversations`: Per-user Genie chat threads.
+- `messages`: Chat messages (`parts` JSONB with tool trace, preview, quick replies).
+- `conversation_state`: Pending/confirmed confirmation IDs, `awaiting_ack`, `turnMaxTotal`/`turnMaxEta`, and `last_dish_ids`.
+- `llm_runs`: Per-call provider, model, token counts, latency, and estimated USD cost.
+- `llm_daily_usage`: Daily token totals per provider/model to enforce `GENIE_DAILY_TOKEN_BUDGET`.
+- `mcp_call_log`: Argument-free MCP tool telemetry (tool name, status, duration).
+
+---
+
+## Security in one page
+
+- **XSS & CSP:** React auto-escapes all rendered strings (`0` `dangerouslySetInnerHTML` usages in `src/`). `next.config.ts` sets `Content-Security-Policy` (`frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: microphone=(self)`.
+- **Prompt injection:** `restaurants.description` is never selected in `catalog.ts`, `sanitizeToolOutput()` strips injection patterns and `description` keys, and `guards.ts` rejects forbidden args (`address`, `address_line`, `user_id`, `email`).
+- **CSRF & Cookies:** Session and guest cookies use `HttpOnly; Secure; SameSite=lax`. Every cookie-authenticated write (including `/api/t/[token]/join` and `/items`) enforces `assertOriginForCookieWrite`. `/mcp` ignores cookies completely.
+- **IDOR:** Every `/api/orders/*`, `/api/cart/*`, `/api/genie/conversations/*`, `/api/tables/*`, and `/api/t/*/items` route checks ownership and returns `404` for another user's ID (matching missing IDs).
+- **Secrets & Logs:** `.next/static/` has `0` server secrets. `mcp_call_log`, `voice_rate_events`, and error handlers never log tokens, DB URLs, audio, or addresses. `isMockLlmEnabled()` throws if `GENIE_MOCK_LLM` is set on Vercel or in production.
+
+---
+
+## Known limits and what I did not build
+
+- **In-memory circuit breakers and weather cache:** Reset per serverless instance on Vercel.
+- **No OAuth 2.1 on `/mcp`:** Uses revocable Bearer tokens (`/connect` or `/api/eval/token`).
+- **Static catalog gaps:** Pune and Delhi have `0` Biryani dishes in `data/dishes.json`.
+- **No real payments or delivery:** Order lifecycle is simulated by `SIM_STEP_SECONDS`.
+- **Signup email feedback:** `POST /api/auth/signup` returns `409 EMAIL_TAKEN` for clear form errors rather than hiding whether an email is registered.
+
+---
+
+## If I had one more week
+
+1. Move circuit-breaker cooldowns and the Open-Meteo weather cache to Redis so serverless instances share quota state.
+2. Add pin-code geocoding for user delivery addresses instead of city-center distance estimates.
+3. Wire nightly 40-intent evals against the live Vercel URL into GitHub Actions so model regressions are caught automatically.
