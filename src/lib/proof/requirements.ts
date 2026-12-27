@@ -102,17 +102,17 @@ export const REQUIREMENT_ROWS: readonly RequirementRow[] = [
     requirement:
       "End-to-end eval harness (40 intents) reporting success, violations, tool calls, latency, cost",
     status: "Working",
-    statusNote: "31/40 live run (0 violations; 3 dataset-limited biryani gaps in Pune/Delhi).",
+    statusNote: "32/40 live run (0 violations; 3 dataset-limited biryani gaps in Pune/Delhi).",
     readmeArea: "40-intent eval (`data/intents.json`)",
     readmeStatus:
-      "Live `vercel.app` (`1a06e75`, `2026-12-26`): **31/40 (77.5%)**, **0 violations** (`agent_failure=6`, `provider_exhausted=0`, `data_limited=3`; `#13`/`#35` PASS)",
+      "Live `vercel.app` (`e6c003d`, `2026-12-27`): **32/40 (80%)**, **0 violations** (`agent_failure=5`, `provider_exhausted=0`, `data_limited=3`; `#13`/`#35` PASS)",
     liveLabel: "Eval results",
     liveHref: "#evals",
     codePaths: [
       "scripts/eval.ts",
       "data/intents.json",
       "docs/EVALS.md",
-      "evals/results/2026-12-26T16-57-06.json",
+      "evals/results/2026-12-27T07-45-55.json",
     ],
   },
   {

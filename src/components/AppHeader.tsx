@@ -47,6 +47,12 @@ export function AppHeader() {
             Connect AI
           </Link>
           <Link
+            href="/proof"
+            className="inline-flex min-h-[38px] items-center rounded-full border border-[#2A1E17] bg-[#3FA688] px-2.5 py-1 font-bold text-[#10261F] transition hover:bg-[#4eb596] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+          >
+            Proof Board
+          </Link>
+          <Link
             href="/login"
             className="inline-flex min-h-[38px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3 py-1 font-semibold text-[#2A1E17] transition hover:bg-white active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
           >

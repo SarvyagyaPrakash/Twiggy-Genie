@@ -260,16 +260,16 @@ Why the 9 remaining intents did not pass:
 - **0 `provider_exhausted`:** Failover (`28` total switches across Gemini, Groq, and OpenRouter) kept every turn alive.
 - **3 `data_limited`:** `#5` (Pune paneer biryani), `#15` (Delhi chicken biryani), and `#29` (Pune chicken biryani). `data/dishes.json` has `0` Biryani dishes in Pune and Delhi, so the agent refused/asked rather than substituting another dish (`0` violations). Excluding those 3 dataset gaps, pass rate is `31/37 (83.8%)`.
 
-| Check                                 | Last recorded result                                                                                                                                             |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm test`                            | `25` files, `157/157` tests passing sequentially (`--fileParallelism=false`, `2026-12-27`)                                                                       |
-| `npm run mcp:e2e`                     | `24/24` scenarios passing locally and against `https://twiggy-genie-sooty.vercel.app` (`2026-12-27`)                                                             |
-| `npm run e2e`                         | `2/2` Playwright E2E specs (`genie.spec.ts` + `proof.spec.ts`) plus `375px` audit across 8 routes + `/proof`, zero overflow (`16.8s`, `2026-12-27`)              |
-| Proof Board (`/proof`)                | Live `vercel.app` (`658e7cd`, `2026-12-27`): **12/12 attacks blocked** in `11.4s` (`61` requests, `0` console errors)                                            |
-| Token diet (`token-breakdown.ts`)     | `6,879 → 5,589` total prompt tokens (`1,720 → 1,397` avg, `1,749` max) on a 4-step mock order; `MAX_TOOL_CALLS_PER_TURN = 8` (`548e7ce`)                         |
-| 40-intent eval (`data/intents.json`)  | Live `vercel.app` (`1a06e75`, `2026-12-26`): **31/40 (77.5%)**, **0 violations** (`agent_failure=6`, `provider_exhausted=0`, `data_limited=3`; `#13`/`#35` PASS) |
-| Hinglish eval (`evals/hinglish.json`) | `10/10`, **0 constraint violations** (`evals/results/step9-hinglish.md`)                                                                                         |
-| `npm audit --omit=dev`                | `0` vulnerabilities (`2026-12-27`)                                                                                                                               |
+| Check                                 | Last recorded result                                                                                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                            | `25` files, `157/157` tests passing sequentially (`--fileParallelism=false`, `2026-12-27`)                                                                     |
+| `npm run mcp:e2e`                     | `24/24` scenarios passing locally and against `https://twiggy-genie-sooty.vercel.app` (`2026-12-27`)                                                           |
+| `npm run e2e`                         | `2/2` Playwright E2E specs (`genie.spec.ts` + `proof.spec.ts`) plus `375px` audit across 8 routes + `/proof`, zero overflow (`16.8s`, `2026-12-27`)            |
+| Proof Board (`/proof`)                | Live `vercel.app` (`658e7cd`, `2026-12-27`): **12/12 attacks blocked** in `11.4s` (`61` requests, `0` console errors)                                          |
+| Token diet (`token-breakdown.ts`)     | `6,879 → 5,589` total prompt tokens (`1,720 → 1,397` avg, `1,749` max) on a 4-step mock order; `MAX_TOOL_CALLS_PER_TURN = 8` (`548e7ce`)                       |
+| 40-intent eval (`data/intents.json`)  | Live `vercel.app` (`e6c003d`, `2026-12-27`): **32/40 (80%)**, **0 violations** (`agent_failure=5`, `provider_exhausted=0`, `data_limited=3`; `#13`/`#35` PASS) |
+| Hinglish eval (`evals/hinglish.json`) | `10/10`, **0 constraint violations** (`evals/results/step9-hinglish.md`)                                                                                       |
+| `npm audit --omit=dev`                | `0` vulnerabilities (`2026-12-27`)                                                                                                                             |
 
 ### What broke on the way
 

@@ -10,6 +10,7 @@ test("proof board link, keyboard tabs, live attack, and 375px layout work withou
   });
 
   await page.goto("/");
+  await expect(page.getByRole("link", { name: /Run 12 live proofs/i })).toBeVisible();
   await page.getByRole("link", { name: "Try to break it" }).click();
   await expect(page).toHaveURL(/\/proof$/);
   await expect(page.getByRole("heading", { name: /Try to break Twiggy Genie/ })).toBeVisible();
@@ -26,6 +27,7 @@ test("proof board link, keyboard tabs, live attack, and 375px layout work withou
   await page.keyboard.press("ArrowRight");
   const tab3 = page.getByRole("tab", { name: /3\. The eval results/i });
   await expect(tab3).toBeFocused();
+  await expect(page.getByText("32/40 (80%)")).toBeVisible();
   await expect(page.getByText("What happened on Intent 13")).toBeVisible();
 
   await page.keyboard.press("ArrowRight");

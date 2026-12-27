@@ -110,3 +110,14 @@ _(Note: Production Vercel database migrations and provider keys are applied in t
 - **Avg / p95 tool calls:** **2.52 / 8** (`35` model calls)
 - **Tokens & latency:** `154,974` prompt / `11,175` completion (**4,428 prompt tokens/model call**, down **59%** from `10,910`), median `4,423 ms` / p95 `26,790 ms`, `28` failovers, actual cost **₹0** (est. list-price USD `$0.027787` / `$0.000695` per task)
 - **Models used:** `google:gemini-flash-lite-latest` (17), `deterministic:fast-path` (9), `groq:openai/gpt-oss-120b` (7), `groq:openai/gpt-oss-20b` (4), `google:gemini-2.5-flash` (3), `groq:qwen/qwen3.8-27b` (3), `openrouter:recursive/flint-v1.1:free` (1), `deterministic:fast-path-confirm` (1)
+
+---
+
+## Latest Live 40-Intent Eval (`2026-12-27`, `https://twiggy-genie-sooty.vercel.app`, Commit `e6c003d`)
+
+- **Results file:** `evals/results/2026-12-27T07-45-55.md` (`.json`)
+- **Task success:** **32/40 (80% all)** · `agent_failure=5` (`#1`, `#2`, `#12`, `#24`, `#31`), `provider_exhausted=0`, `data_limited=3` (`#5`, `#15`, `#29` Pune/Delhi 0-biryani gaps; `32/37 = 86.5%` excluding dataset gaps)
+- **Constraint violations:** **0** (`#13` `"a dessert under 150"` and `#35` `"vegetarian dinner without dairy under 350"` both **PASS**)
+- **Avg / p95 tool calls:** **2.48 / 7** (`36` model calls)
+- **Tokens & latency:** `163,021` prompt / `7,099` completion (**4,528 prompt tokens/model call**, down **58%** from `10,910`), median `4,703 ms` / p95 `15,112 ms`, `21` failovers, actual cost **₹0** (est. list-price USD `$0.027424` / `$0.000686` per task)
+- **Models used:** `google:gemini-flash-lite-latest` (19), `deterministic:fast-path` (9), `groq:openai/gpt-oss-120b` (7), `google:gemini-2.5-flash` (4), `deterministic:fast-path-confirm` (3), `groq:qwen/qwen3.8-27b` (3), `groq:openai/gpt-oss-20b` (2)

@@ -368,6 +368,12 @@ export function LandingPage() {
             >
               Orders
             </Link>
+            <Link
+              href="/proof"
+              className="inline-flex min-h-[44px] items-center px-1 transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+            >
+              Proof Board
+            </Link>
           </nav>
 
           {/* Center Zone: Wordmark */}
@@ -413,9 +419,7 @@ export function LandingPage() {
             </p>
             <h1 className="ed-serif mt-4 text-[clamp(2.9rem,7vw,6.25rem)] leading-[0.98] font-black tracking-tight text-[#2A1E17] italic">
               <span className="sr-only">Twiggy Genie — </span>
-              Ask in plain words.
-              <br />
-              Confirm before it&rsquo;s ordered.
+              Crave it. Say it. Confirm it.
             </h1>
             <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed font-medium text-[#4E3B30] sm:text-lg">
               &ldquo;Spicy veg under ₹300, no peanuts, arrives in 30 minutes.&rdquo;
@@ -433,6 +437,12 @@ export function LandingPage() {
                 className="inline-flex min-h-[46px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-7 text-sm font-semibold text-[#2A1E17] transition hover:-translate-y-0.5 hover:bg-white active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
               >
                 Try as guest (20s)
+              </Link>
+              <Link
+                href="/proof?autorun=1"
+                className="inline-flex min-h-[46px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#3FA688] px-6 text-sm font-bold text-[#10261F] shadow-[3px_3px_0_#2A1E17] transition hover:-translate-y-0.5 hover:bg-[#4eb596] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+              >
+                Run 12 live proofs →
               </Link>
             </div>
           </div>

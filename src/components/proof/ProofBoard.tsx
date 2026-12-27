@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AttackCard } from "@/components/proof/AttackCard";
 import { ATTACK_CATALOG, runAttackById, type AttackRunResult } from "@/lib/proof/attacks";
 import type { EvalSummaryData } from "@/lib/proof/evals";
@@ -32,10 +32,13 @@ export function ProofBoard({ facts, evalData }: { facts: ProofFacts; evalData: E
   );
 
   const anyRunning = runningId !== null || runningAll;
+  const runningRef = useRef(false);
+  const autorunDoneRef = useRef(false);
 
   async function handleRunAttack(id: number) {
-    if (anyRunning) return;
+    if (runningRef.current) return;
     const meta = ATTACK_CATALOG.find((a) => a.id === id);
+    runningRef.current = true;
     setRunningId(id);
     setRunAllSummary(null);
     setStatusMessage(`Running attack ${id}: ${meta?.title ?? ""}…`);
@@ -46,13 +49,15 @@ export function ProofBoard({ facts, evalData }: { facts: ProofFacts; evalData: E
         `Attack ${id} (${meta?.title ?? ""}): ${outcome.verdictLabel} — ${outcome.summary}`
       );
     } finally {
+      runningRef.current = false;
       setRunningId(null);
     }
   }
 
-  async function handleRunAll() {
-    if (anyRunning) return;
+  const handleRunAll = useCallback(async () => {
+    if (runningRef.current) return;
     const started = performance.now();
+    runningRef.current = true;
     setRunningAll(true);
     setRunAllSummary(null);
     let blocked = 0;
@@ -91,10 +96,23 @@ export function ProofBoard({ facts, evalData }: { facts: ProofFacts; evalData: E
         `${blocked} of ${summary.total} attacks blocked, run just now, ${durationSec} seconds (${totalRequests} requests).`
       );
     } finally {
+      runningRef.current = false;
       setRunningId(null);
       setRunningAll(false);
     }
-  }
+  }, [facts]);
+
+  useEffect(() => {
+    if (autorunDoneRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("autorun") === "1") {
+      autorunDoneRef.current = true;
+      const timer = setTimeout(() => {
+        void handleRunAll();
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [handleRunAll]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">

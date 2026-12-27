@@ -22,7 +22,7 @@
 
 ### Q3. Tell me about one eval failure you found and what you changed.
 
-- **Answer:** In the live audit on intent `#13` (`"a dessert under 150"`, Bengaluru, no `tree_nut`), the model added a ₹400 dessert to the cart. `preview_order` correctly refused with `OVER_MAX_TOTAL`, but the ₹400 item stayed in the cart. Initially (`7574675`) I had only clamped `search_restaurants` and `preview_order`. In `f5a151b`, I added `extractTurnLimits()` and `checkProjectedCartLimits()` in `src/server/genie/guards.ts` so `add_to_cart` and `update_cart_item` block over-budget writes _before_ hitting Postgres and return `OVER_LIMIT` with up to 3 safe alternatives. Combined with the token diet (`548e7ce`) and `503 GENIE_BUSY` (`de40214`), live avg prompt tokens dropped from `~10,910` to `4,428` (`59%` down), and the full 40-intent live run (`evals/results/2026-12-26T16-57-06.json`, commit `1a06e75`) hit `31/40` with **0 constraint violations** (`#13` and `#35` both pass).
+- **Answer:** In the live audit on intent `#13` (`"a dessert under 150"`, Bengaluru, no `tree_nut`), the model added a ₹400 dessert to the cart. `preview_order` correctly refused with `OVER_MAX_TOTAL`, but the ₹400 item stayed in the cart. Initially (`7574675`) I had only clamped `search_restaurants` and `preview_order`. In `f5a151b`, I added `extractTurnLimits()` and `checkProjectedCartLimits()` in `src/server/genie/guards.ts` so `add_to_cart` and `update_cart_item` block over-budget writes _before_ hitting Postgres and return `OVER_LIMIT` with up to 3 safe alternatives. Combined with the token diet (`548e7ce`) and `503 GENIE_BUSY` (`de40214`), live avg prompt tokens dropped from `~10,910` to `4,528` (`58%` down), and the latest full 40-intent live run (`evals/results/2026-12-27T07-45-55.json`, commit `e6c003d`) hit `32/40 (80%)` with **0 constraint violations** (`#13` and `#35` both pass).
 - **Everyday comparison:** Instead of waiting for the checkout register to reject an overpriced item, we stop it at the aisle before it ever lands in your basket.
 
 ---
@@ -46,17 +46,17 @@
 - **Dataset:** `120` restaurants (`R001`–`R120`, `9` closed, `8` with prompt-injection descriptions), `3,000` dishes (`D0001`–`D3000`, `25` per restaurant), `6` cities, `22` Postgres tables, `7` migrations (`0000`–`0006`).
 - **MCP:** `12` tools on `/mcp` (`8` required + `update_cart_item`, `remove_from_cart`, `clear_cart`, `get_profile`).
 - **Tests:** `157/157` Vitest tests (`25` files), `24/24` `mcp:e2e` scenarios, `2/2` Playwright E2E specs (`375px` across 8 routes + `/proof`), `12/12` Proof Board live attacks blocked (`11.4s`), `0` `npm audit --omit=dev` vulnerabilities.
-- **Evals (`evals/results/2026-12-26T16-57-06.json`, `1a06e75`):** `31/40 (77.5%)` overall, `31/37 (83.8%)` excluding 3 `data_limited` Pune/Delhi Biryani gaps, **0 constraint violations**, `2.52` avg tool calls (`p95 = 8`), `4,428` avg prompt tokens/call (down from `~10,910`), `10/10` Hinglish eval.
-- **Cost:** **₹0** actual spend (`$0.027787` estimated list-price equivalent across all 40 intents).
+- **Evals (`evals/results/2026-12-27T07-45-55.json`, `e6c003d`):** `32/40 (80%)` overall, `32/37 (86.5%)` excluding 3 `data_limited` Pune/Delhi Biryani gaps, **0 constraint violations**, `2.48` avg tool calls (`p95 = 7`), `4,528` avg prompt tokens/call (down from `~10,910`), `10/10` Hinglish eval.
+- **Cost:** **₹0** actual spend (`$0.027424` estimated list-price equivalent across all 40 intents).
 
 ---
 
 ## 5. Things that are honestly not perfect
 
-- **Turn-1 option listing (`6 agent_failure` in 40-intent eval):** Four intents (`#1`, `#2`, `#22`, `#36`) listed matching options on Turn 1 instead of adding one and calling `preview_order`, and two hit transient runtime errors (`#17`, `#20`). Zero safety violations happened.
+- **Turn-1 / refusal edge cases (`5 agent_failure` in 40-intent eval):** Two intents (`#1`, `#2`) stopped after searching without calling `preview_order`, two (`#24`, `#31`) did not format the soy-free Chinese refusal/alternative as expected, and one (`#12`) hit a transient `fetch failed`. Zero safety violations happened.
 - **Pune & Delhi have 0 Biryani dishes:** Intents `#5`, `#15`, and `#29` ask for Biryani there; the agent refuses/asks honestly instead of faking a match (`3 data_limited`).
 - **In-memory circuit breakers & weather cache:** Reset per Vercel serverless instance (next step: Redis).
-- **Live multi-step prompt avg (`4,428` tokens):** Down 59% from `~10,910`, though still slightly above my `3,500` target on complex searches.
+- **Live multi-step prompt avg (`4,528` tokens):** Down 58% from `~10,910`, though still slightly above my `3,500` target on complex searches.
 
 ---
 
