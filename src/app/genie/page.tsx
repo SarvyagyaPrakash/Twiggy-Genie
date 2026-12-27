@@ -51,6 +51,13 @@ interface ChatMessage {
   orderData?: TrackerOrderSummary | null;
 }
 
+const LOADING_STAGES = [
+  { title: "Scanning nearby kitchens", btn: "Scanning…" },
+  { title: "Checking diet, allergens & budget", btn: "Checking…" },
+  { title: "Matching live prep & travel ETAs", btn: "Matching…" },
+  { title: "Verifying your SafeTable picks", btn: "Verifying…" },
+] as const;
+
 export default function GeniePage() {
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
@@ -60,6 +67,7 @@ export default function GeniePage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [loadingStage, setLoadingStage] = useState(0);
   const [liveTrace, setLiveTrace] = useState<TraceItem[]>([]);
   const [liveText, setLiveText] = useState("");
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -79,6 +87,7 @@ export default function GeniePage() {
   const [suggestions, setSuggestions] = useState<SuggestionChip[]>([]);
   const cancelVoiceAutoSendRef = useRef<(() => void) | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const msgIdRef = useRef(0);
   const nextId = (prefix: string) => {
     msgIdRef.current += 1;
@@ -172,6 +181,19 @@ export default function GeniePage() {
     };
   }, [refreshCart, refreshConversations, refreshSuggestions]);
 
+  useEffect(() => {
+    if (!sending) return;
+    const timer = setInterval(() => {
+      setLoadingStage((prev) => (prev + 1) % LOADING_STAGES.length);
+    }, 1400);
+    return () => clearInterval(timer);
+  }, [sending]);
+
+  useEffect(() => {
+    if (messages.length === 0 && !sending) return;
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages.length, sending, liveTrace.length]);
+
   async function sendMessage(textToSend: string) {
     const trimmed = textToSend.trim();
     if (!trimmed || sending) return;
@@ -181,6 +203,7 @@ export default function GeniePage() {
     if (quickPreview && confirmedOrders[quickPreview.confirmation_id]) {
       setQuickPreview(null);
     }
+    setLoadingStage(0);
     setSending(true);
     setLiveTrace([]);
     setLiveText("");
@@ -865,12 +888,47 @@ export default function GeniePage() {
             )}
 
             {sending && (
-              <div className="space-y-2 rounded-[14px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] p-3.5 text-xs text-[#2A1E17]">
-                <p className="ed-mono font-bold text-[#B62219]">Genie is working...</p>
+              <div
+                role="status"
+                aria-live="polite"
+                className="space-y-2.5 rounded-[14px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] p-3.5 text-xs text-[#2A1E17] shadow-[3px_3px_0_#2A1E17]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-[#2A1E17]/25 border-t-[#DC2F24] motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
+                    <span
+                      key={loadingStage}
+                      className="ed-step-fade ed-serif text-sm font-black text-[#2A1E17] italic"
+                    >
+                      {LOADING_STAGES[loadingStage]?.title ?? LOADING_STAGES[0].title}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    {LOADING_STAGES.map((stage, idx) => (
+                      <span
+                        key={stage.title}
+                        className={`h-2 rounded-full border border-[#2A1E17] transition-all duration-300 motion-reduce:transition-none ${
+                          idx === loadingStage
+                            ? "w-5 bg-[#F9C623]"
+                            : idx < loadingStage
+                              ? "w-2 bg-[#3FA688]"
+                              : "w-2 bg-white"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full border border-[#2A1E17]/30 bg-white">
+                  <div className="ed-progress-sweep h-full w-2/5 rounded-full bg-[#3FA688]" />
+                </div>
                 {liveTrace.length > 0 && <ToolTraceList trace={liveTrace} />}
                 {liveText && <p className="text-sm text-[#2A1E17]">{liveText}</p>}
               </div>
             )}
+            <div ref={chatEndRef} />
           </div>
 
           {suggestions.length > 0 && (
@@ -974,9 +1032,26 @@ export default function GeniePage() {
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-5 py-2 text-sm font-bold text-[#FAF5E6] transition hover:bg-[#3C2B22] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+              aria-label={sending ? "Sending message" : "Send"}
+              className={`inline-flex min-w-[96px] items-center justify-center gap-2 rounded-full border-[1.5px] border-[#2A1E17] px-5 py-2 text-sm font-bold transition-all duration-300 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17] ${
+                sending
+                  ? "bg-[#F9C623] text-[#2A1E17] shadow-[2px_2px_0_#2A1E17]"
+                  : "bg-[#2A1E17] text-[#FAF5E6] hover:bg-[#3C2B22] active:scale-[0.97] disabled:opacity-50"
+              }`}
             >
-              Send
+              {sending ? (
+                <>
+                  <span
+                    className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-[#2A1E17]/30 border-t-[#2A1E17] motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                  <span key={loadingStage} className="ed-step-fade ed-mono text-xs">
+                    {LOADING_STAGES[loadingStage]?.btn ?? "Working…"}
+                  </span>
+                </>
+              ) : (
+                "Send"
+              )}
             </button>
           </form>
         </section>

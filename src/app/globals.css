@@ -179,6 +179,35 @@ body {
   animation: ed-stamp-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
 
+/* Genie loading step transition & sweep bar */
+@keyframes ed-step-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ed-progress-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.ed-step-fade {
+  animation: ed-step-fade 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ed-progress-sweep {
+  animation: ed-progress-sweep 1.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ed-marquee-track {
     animation: none;
@@ -193,7 +222,9 @@ body {
   }
   .ed-slot-pop,
   .ed-counter-bounce,
-  .ed-stamp-active {
+  .ed-stamp-active,
+  .ed-step-fade,
+  .ed-progress-sweep {
     animation: none;
   }
 }
