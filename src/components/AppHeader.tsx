@@ -7,16 +7,11 @@ export function AppHeader() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:min-h-[64px]">
         <Link
           href="/"
-          className="flex flex-col leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+          className="flex items-center gap-2 leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
         >
-          <span className="flex items-center gap-2">
-            <BrandLogo size={60} />
-            <span className="ed-serif text-lg font-black tracking-tight text-[#2A1E17] italic sm:text-xl">
-              Twiggy Genie
-            </span>
-          </span>
-          <span className="ed-mono mt-0.5 text-[9px] font-medium tracking-[0.12em] text-[#4E3B30] uppercase">
-            [SAFE ORDERS · 6 CITIES]
+          <BrandLogo size={60} />
+          <span className="ed-serif text-lg font-black tracking-tight text-[#2A1E17] italic sm:text-xl">
+            Twiggy Genie
           </span>
         </Link>
 

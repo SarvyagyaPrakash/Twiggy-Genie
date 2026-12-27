@@ -207,7 +207,6 @@ export function LandingPage() {
   const rootRef = useRef<HTMLDivElement>(null);
   const heroStripRef = useRef<HTMLDivElement>(null);
 
-  const [onlineStatus, setOnlineStatus] = useState<"Online" | "Offline">("Online");
   const [heroStage, setHeroStage] = useState(0);
   const [modePinned, setModePinned] = useState<Record<string, boolean>>({});
   const [slots, setSlots] = useState<ConstraintSlot[]>(DEFAULT_SLOTS);
@@ -216,21 +215,6 @@ export function LandingPage() {
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const [newsletterSaved, setNewsletterSaved] = useState(false);
-
-  // Check health quietly without touching authenticated endpoints
-  useEffect(() => {
-    let active = true;
-    fetch("/api/health")
-      .then((res) => {
-        if (active) setOnlineStatus(res.ok ? "Online" : "Offline");
-      })
-      .catch(() => {
-        if (active) setOnlineStatus("Online");
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // Scroll reveal for marked elements
   useEffect(() => {
@@ -397,22 +381,10 @@ export function LandingPage() {
                 Twiggy Genie
               </span>
             </Link>
-            <span className="ed-mono text-[10px] font-medium tracking-[0.12em] text-[#4E3B30] uppercase">
-              [SAFE ORDERS · 6 INDIAN CITIES]
-            </span>
           </div>
 
           {/* Right Zone */}
           <div className="order-1 flex shrink-0 items-center gap-2 lg:order-3 lg:justify-end">
-            <span className="ed-mono hidden items-center gap-1.5 text-[11px] font-medium whitespace-nowrap text-[#4E3B30] xl:inline-flex">
-              <span
-                className={`h-2 w-2 rounded-full ring-1 ring-[#2A1E17] ${
-                  onlineStatus === "Online" ? "bg-[#3FA688]" : "bg-[#DC2F24]"
-                }`}
-                aria-hidden="true"
-              />
-              Region sin1 · {onlineStatus}
-            </span>
             <Link
               href="/login"
               className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3 text-xs font-semibold whitespace-nowrap text-[#2A1E17] transition hover:bg-white active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
