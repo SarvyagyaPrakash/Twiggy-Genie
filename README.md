@@ -101,6 +101,7 @@ No clone, no keys, nothing to install.
 | Genie chat (`/genie`, G1/G2/G3)        | Done   | `@ai-sdk/mcp` (`gi_` internal token), deterministic guards, SSE tracking, `recall_usual`                                             |
 | Hinglish & Voice input                 | Done   | Hinglish fast-paths + Groq `whisper-large-v3-turbo` STT (`POST /api/voice/transcribe`) → Web Speech → typing (Chrome/Safari/Firefox) |
 | Weather suggestions & Group Table mode | Done   | IST + Open-Meteo `30m` cache; `/t/<token>` 24h guest share links tested live across sessions                                         |
+| Proof Board (`/proof`)                 | Done   | Browser black-box tester running 12 MCP attacks (`POST /api/eval/token` + `/mcp`), requirements map, and build-time 40-intent viewer |
 
 **The remote MCP server (`/mcp`):** Speaks Streamable HTTP with Bearer auth (`Authorization: Bearer <token>`) and exposes 12 tools: `get_profile`, `search_restaurants`, `get_menu`, `view_cart`, `add_to_cart`, `update_cart_item`, `remove_from_cart`, `clear_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. The web chat calls `/mcp` with a 5-minute `gi_` internal token so first-party chat and external AI clients share the same schemas, guards, and argument-free logs. `/connect` issues personal tokens after sign-in (up to 5 active). Full schemas live in [docs/MCP.md](docs/MCP.md).
 
@@ -206,6 +207,7 @@ Weather suggestions use [Open-Meteo](https://open-meteo.com/) with no key, a 3-s
 | `/profile`          | City, address, diet, allergens, and default budget.                                                         |
 | `/login`, `/signup` | Email/password accounts with 7-day `HttpOnly` cookie sessions.                                              |
 | `/connect`          | Personal MCP Bearer tokens (up to 5 active) and client config snippets.                                     |
+| `/proof`            | Public black-box Proof Board: 12 live MCP attack checks, requirements map, and 40-intent eval viewer.       |
 | `/t/<token>`        | Public guest view of a group table; the host sees the same link in Genie.                                   |
 | `/mcp`              | Stateless Streamable HTTP MCP endpoint. Bearer auth only; browser cookies are ignored.                      |
 | `/api/health`       | App and database health check.                                                                              |
@@ -260,9 +262,10 @@ Why the 9 remaining intents did not pass:
 
 | Check                                 | Last recorded result                                                                                                                                             |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm test`                            | `24` files, `149/149` tests passing (`104.19s` on dev DB, `2026-12-27`)                                                                                          |
-| `npm run mcp:e2e`                     | `24/24` scenarios passing locally and against `https://twiggy-genie-sooty.vercel.app` (`2026-12-26`)                                                             |
-| `npm run e2e`                         | Guest flow plus `375px` audit across 8 routes, zero horizontal overflow (`16.4s`, `2026-12-27`)                                                                  |
+| `npm test`                            | `25` files, `157/157` tests passing sequentially (`--fileParallelism=false`, `2026-12-27`)                                                                       |
+| `npm run mcp:e2e`                     | `24/24` scenarios passing locally and against `https://twiggy-genie-sooty.vercel.app` (`2026-12-27`)                                                             |
+| `npm run e2e`                         | `2/2` Playwright E2E specs (`genie.spec.ts` + `proof.spec.ts`) plus `375px` audit across 8 routes + `/proof`, zero overflow (`16.8s`, `2026-12-27`)              |
+| Proof Board (`/proof`)                | Live `vercel.app` (`658e7cd`, `2026-12-27`): **12/12 attacks blocked** in `11.4s` (`61` requests, `0` console errors)                                            |
 | Token diet (`token-breakdown.ts`)     | `6,879 → 5,589` total prompt tokens (`1,720 → 1,397` avg, `1,749` max) on a 4-step mock order; `MAX_TOOL_CALLS_PER_TURN = 8` (`548e7ce`)                         |
 | 40-intent eval (`data/intents.json`)  | Live `vercel.app` (`1a06e75`, `2026-12-26`): **31/40 (77.5%)**, **0 violations** (`agent_failure=6`, `provider_exhausted=0`, `data_limited=3`; `#13`/`#35` PASS) |
 | Hinglish eval (`evals/hinglish.json`) | `10/10`, **0 constraint violations** (`evals/results/step9-hinglish.md`)                                                                                         |

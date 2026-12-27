@@ -117,6 +117,13 @@ Every surface—the `/genie` chat, `/t/<token>` group tables, `/try` guest sessi
 - **What it cost me:** Manual migration discipline before `git push`.
 - **What I would change with more time:** Run `drizzle-kit migrate` automatically in a pre-deploy CI step.
 
+### 11. Why the Proof Board is a browser-side black-box tester
+
+- **The choice:** `/proof` (`src/app/proof/page.tsx`) loads compact test fixtures and the latest 40-intent eval JSON from disk at build time, while the browser mints short-lived test users via `POST /api/eval/token`, sends bare `tools/call` JSON-RPC requests to `/mcp` with memory-only Bearer tokens, and checks verdicts client-side (`src/lib/proof/*`).
+- **Why:** Testing through the exact public HTTP endpoints used by external harnesses proves every safety and confirmation rule works on the live deployment without adding new server routes, modifying `src/server/**`, or relying on backend test code.
+- **What it cost me:** Clicking `Run all` executes `61` client HTTP requests sequentially (~`11.4s` live on Vercel) instead of running inside one fast server batch, and tokens stay only in browser memory during the tab session.
+- **What I would change with more time:** Keep the black-box browser architecture so judges always see an independent verification of the public `/api/eval/token` and `/mcp` contract.
+
 ---
 
 ## The confirmation sequence

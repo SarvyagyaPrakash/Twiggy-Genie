@@ -751,3 +751,12 @@
 - **How I can check it:** Open `https://twiggy-genie-sooty.vercel.app/proof`, click `Run all`, visit `/api/health`, and run `npm run mcp:e2e -- https://twiggy-genie-sooty.vercel.app`.
 - **1 question a judge might ask:** _What happens if a release breaks something live on Vercel?_
   Revert the merge with a normal `git revert` commit and push `main` instead of force-pushing or patching blindly, preserving history cleanly.
+
+## Proof Board STEP 7 — Final documentation updates
+
+- **What:** Updated [README.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/README.md) (feature table row, routes table, updated test/live results), [ARCHITECTURE.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/ARCHITECTURE.md) (decision #11 explaining why the Proof Board is a browser-side black-box tester), [WALKTHROUGH.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/docs/WALKTHROUGH.md) (90-second `/proof` opener in the demo script and current test counts), and [AI_USAGE.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/docs/AI_USAGE.md).
+- **Why:** Interviewers read the README, architecture trade-offs, and speaking notes alongside the live link, so adding `/proof` ties the whole safety story together cleanly.
+- **How it works:** All existing README feature-table rows remain unchanged so `tests/unit/proof-logic.test.ts` continues to pass against `README.md`, and every number reflects real observed runs (`157/157` Vitest tests, `24/24` `mcp:e2e`, `12/12` live `/proof` attacks).
+- **How I can check it:** Run `npm run format:check && npm run lint && npm run typecheck && npm run test:unit` and inspect the updated sections in `README.md`, `ARCHITECTURE.md`, and `docs/WALKTHROUGH.md`.
+- **1 question a judge might ask:** _How does the Proof Board reinforce your core design rather than acting like a separate demo?_
+  It uses the exact same `POST /api/eval/token` and `POST /mcp` endpoints as the scoring harness, with zero special server endpoints or bypassed checks.
