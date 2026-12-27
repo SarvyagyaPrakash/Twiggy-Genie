@@ -688,3 +688,12 @@
 - **How I can check it:** Read `README.md`, `ARCHITECTURE.md`, and `docs/WALKTHROUGH.md`, and run `npm run format:check && npm run lint && npm run typecheck && npm run test:unit`.
 - **1 question a judge might ask:** _How would you explain `confirmation_id` to a non-technical user?_
   It is a one-time paper receipt stamped with the exact cart and allergy check you saw on screen — if you change anything in the cart or your profile, the old receipt stops working.
+
+## Proof Board STEP 0 — Plan, branch setup, and live MCP probes
+
+- **What:** Created local branch `proof-board`, inspected `data/restaurants.json`, `data/dishes.json`, `evals/results/`, `README.md`, and `docs/PART3_VERIFICATION.md`, and ran real `curl`/HTTP probes against the local `/api/eval/token` and `/mcp` endpoints.
+- **Why:** Before writing any UI or client code, we need to verify that `/mcp` accepts stateless `tools/call` requests directly from a client, see real error codes and response shapes for all 12 attacks, and confirm no core server files need changes.
+- **How it works:** Sending a `POST /mcp` JSON-RPC `tools/call` with `Authorization: Bearer <token>` and `Accept: application/json, text/event-stream` returns HTTP 200 SSE `event: message` data without needing an `initialize` handshake. Probes confirmed `ALLERGEN_CONFLICT`, `RESTAURANT_CLOSED`, `NOT_IN_YOUR_CITY`, `NEEDS_ACK_HIGH_VALUE` (`> 2000`), `CONFIRMATION_NOT_FOUND` (once cart is non-empty), `CART_CHANGED`, single-win `CONFIRMATION_ALREADY_USED` on concurrent `place_order`, zero `description`/injection strings in `search_restaurants` and `get_menu`, and empty cart / `ORDER_NOT_FOUND` isolation across separate users.
+- **How I can check it:** Switch to `proof-board` (`git branch`), run the `curl` test against `/api/eval/token` and `/mcp`, and inspect `git diff --name-only main` (only docs changed).
+- **1 question a judge might ask:** _Why keep the Proof Board purely in the browser calling `/api/eval/token` and `/mcp` instead of adding new backend routes?_
+  Because using the exact public endpoints as the grading harness proves the live system works as deployed without adding new server attack surface or modifying any core business logic.
