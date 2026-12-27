@@ -705,4 +705,13 @@
 - **How it works:** `loadProofFactsFromDisk()` reads `data/restaurants.json` and `data/dishes.json` at build time and pulls out small test fixtures (one dish per safety rule, closed restaurants, 8 injected restaurant ids, 3 injected phrases, and compact allergen dish-id lists). `callMcpTool()` sends stateless `tools/call` POST requests with `Authorization: Bearer <token>` and parses either JSON or `text/event-stream` `data:` lines. Each attack checks real MCP errors and returns a clear verdict.
 - **How I can check it:** Run `npm run test:unit` (all tests in `tests/unit/proof-logic.test.ts` pass) and `env -u DATABASE_URL -u AUTH_SECRET npm run build`.
 - **1 question a judge might ask:** _How does Attack 7 pick the quantities around `₹2,000` without hard-coding numbers that could break?_
-  It calculates `Math.floor(2000 / price)` for the under-limit preview and `Math.floor(2000 / price) + 1` for the over-limit preview directly from the chosen dish's real catalog price.
+  It calculates `Math.floor(2000 / price)` for the under-limit check and `Math.floor(2000 / price) + 1` for the over-limit check directly from the chosen dish's real catalog price.
+
+## Proof Board STEP 2 — Tab 1 UI and live browser run of Attacks 1 to 6
+
+- **What:** Added [page.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/app/proof/page.tsx), [ProofBoard.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/proof/ProofBoard.tsx), and [AttackCard.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/proof/AttackCard.tsx) for `/proof` with Tab 1 showing Attacks 1 to 6, and verified all 6 attacks running live in Chromium against `http://127.0.0.1:3100/proof`.
+- **Why:** Visitors and judges need to watch the real `/mcp` server refuse allergen, diet, closed-restaurant, and wrong-city attacks directly from the browser using fresh test users.
+- **How it works:** `ProofPage` reads `loadProofFactsFromDisk()` at build time and passes those compact facts into `ProofBoard`. Clicking Run on any card disables all Run buttons while the attack executes sequentially (`POST /api/eval/token` → `POST /mcp`), displays each step trace (`tool`, `args`, `code`, `durationMs`), and prints a text-and-icon verdict (`✓ Blocked as expected` or `! Did not behave as expected`).
+- **How I can check it:** Visit `/proof` locally (`npm run dev` or `next start -p 3100`), click Run on Attacks 1–6, and run `npm run lint && npm run typecheck && npm run test:unit && env -u DATABASE_URL -u AUTH_SECRET npm run build`.
+- **1 question a judge might ask:** _Why disable the other Run buttons while one attack is running?_
+  So two separate tests never race or hit `/api/eval/token` and `/mcp` at the same time; concurrency is tested intentionally only inside Attack 10.
