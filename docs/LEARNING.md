@@ -715,3 +715,12 @@
 - **How I can check it:** Visit `/proof` locally (`npm run dev` or `next start -p 3100`), click Run on Attacks 1–6, and run `npm run lint && npm run typecheck && npm run test:unit && env -u DATABASE_URL -u AUTH_SECRET npm run build`.
 - **1 question a judge might ask:** _Why disable the other Run buttons while one attack is running?_
   So two separate tests never race or hit `/api/eval/token` and `/mcp` at the same time; concurrency is tested intentionally only inside Attack 10.
+
+## Proof Board STEP 3 — Attacks 7 to 12 and sequential Run all summary
+
+- **What:** Enabled all 12 attack cards and added the sequential `Run all` button, `Clear` button, and live top summary bar in [ProofBoard.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/proof/ProofBoard.tsx), then ran all 12 live against `http://127.0.0.1:3100/proof`.
+- **Why:** Attacks 7 to 12 verify money thresholds (`> ₹2,000`), confirmation-required gating, cart-hash invalidation, concurrent double-order locking, prompt-injection stripping, and cross-user isolation — and `Run all` proves all 12 sequentially in one click.
+- **How it works:** `handleRunAll()` loops over `ATTACK_CATALOG` from 1 to 12 one at a time with a `120 ms` pause between attacks, updating `results` and total request/time counters (`61` total HTTP requests). The top summary banner renders a visible `✓` or `!` status badge alongside counts and elapsed seconds.
+- **How I can check it:** Open `/proof` on a running server and click `Run all` (`12 of 12 attacks blocked`), plus run `npm run lint && npm run typecheck && npm run test:unit && env -u DATABASE_URL -u AUTH_SECRET npm run build`.
+- **1 question a judge might ask:** _Why add a short pause and run the 12 attacks sequentially instead of all at once?_
+  Running sequentially keeps total request bursts calm (~61 calls total), prevents false rate-limit failures, and isolates Attack 10 as the only intentional concurrent race test.

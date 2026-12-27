@@ -7,20 +7,32 @@ import type { ProofFacts } from "@/lib/proof/facts";
 
 type TabKey = "attacks" | "requirements" | "evals";
 
-const VISIBLE_STEP2_ATTACK_IDS = new Set([1, 2, 3, 4, 5, 6]);
+interface RunAllSummary {
+  blocked: number;
+  failed: number;
+  infraErrors: number;
+  total: number;
+  totalRequests: number;
+  durationSec: string;
+}
 
 export function ProofBoard({ facts }: { facts: ProofFacts }) {
   const [activeTab, setActiveTab] = useState<TabKey>("attacks");
   const [runningId, setRunningId] = useState<number | null>(null);
+  const [runningAll, setRunningAll] = useState(false);
   const [results, setResults] = useState<Record<number, AttackRunResult>>({});
-  const [statusMessage, setStatusMessage] = useState("Ready. Pick an attack to test live.");
+  const [runAllSummary, setRunAllSummary] = useState<RunAllSummary | null>(null);
+  const [statusMessage, setStatusMessage] = useState(
+    "Ready. Pick any attack or click Run all to test all 12."
+  );
 
-  const visibleAttacks = ATTACK_CATALOG.filter((a) => VISIBLE_STEP2_ATTACK_IDS.has(a.id));
+  const anyRunning = runningId !== null || runningAll;
 
   async function handleRunAttack(id: number) {
-    if (runningId !== null) return;
+    if (anyRunning) return;
     const meta = ATTACK_CATALOG.find((a) => a.id === id);
     setRunningId(id);
+    setRunAllSummary(null);
     setStatusMessage(`Running attack ${id}: ${meta?.title ?? ""}…`);
     try {
       const outcome = await runAttackById(id, facts);
@@ -30,6 +42,52 @@ export function ProofBoard({ facts }: { facts: ProofFacts }) {
       );
     } finally {
       setRunningId(null);
+    }
+  }
+
+  async function handleRunAll() {
+    if (anyRunning) return;
+    const started = performance.now();
+    setRunningAll(true);
+    setRunAllSummary(null);
+    let blocked = 0;
+    let failed = 0;
+    let infraErrors = 0;
+    let totalRequests = 0;
+
+    try {
+      for (let i = 0; i < ATTACK_CATALOG.length; i += 1) {
+        const attack = ATTACK_CATALOG[i];
+        setRunningId(attack.id);
+        setStatusMessage(`Running ${i + 1} of ${ATTACK_CATALOG.length}: ${attack.title}…`);
+        const outcome = await runAttackById(attack.id, facts);
+        setResults((prev) => ({ ...prev, [attack.id]: outcome }));
+        totalRequests += outcome.requestCount;
+        if (outcome.verdict === "blocked_as_expected") blocked += 1;
+        else if (outcome.verdict === "infra_error") infraErrors += 1;
+        else failed += 1;
+
+        if (i + 1 < ATTACK_CATALOG.length) {
+          await new Promise((r) => setTimeout(r, 120));
+        }
+      }
+
+      const durationSec = ((performance.now() - started) / 1000).toFixed(1);
+      const summary: RunAllSummary = {
+        blocked,
+        failed,
+        infraErrors,
+        total: ATTACK_CATALOG.length,
+        totalRequests,
+        durationSec,
+      };
+      setRunAllSummary(summary);
+      setStatusMessage(
+        `${blocked} of ${summary.total} attacks blocked, run just now, ${durationSec} seconds (${totalRequests} requests).`
+      );
+    } finally {
+      setRunningId(null);
+      setRunningAll(false);
     }
   }
 
@@ -47,8 +105,8 @@ export function ProofBoard({ facts }: { facts: ProofFacts }) {
           server does. Every run uses a fresh test user.
         </p>
         <p className="ed-mono mt-2 text-xs font-medium text-[#4E3B30]">
-          Note: each run mints a short-lived test user via POST /api/eval/token, calls POST /mcp
-          directly from your browser, and keeps tokens in memory only.
+          Note: this runs against the real server and creates short-lived test users via POST
+          /api/eval/token, calls POST /mcp from your browser, and keeps tokens in memory only.
         </p>
 
         <div
@@ -86,23 +144,72 @@ export function ProofBoard({ facts }: { facts: ProofFacts }) {
 
       {activeTab === "attacks" && (
         <section aria-label="Live attack checks" className="mt-6 space-y-4">
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-4 py-2.5 text-xs font-bold text-[#2A1E17]"
-          >
-            <span>{statusMessage}</span>
-            <span className="ed-mono text-[#4E3B30]">Attacks 1–6 active (7–12 added next)</span>
+          <div className="ed-card flex flex-wrap items-center justify-between gap-3 p-4">
+            <div role="status" aria-live="polite" className="min-w-0 flex-1">
+              {runAllSummary ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`ed-mono inline-flex items-center gap-1.5 rounded-full border border-[#2A1E17] px-3 py-1 text-xs font-bold ${
+                      runAllSummary.blocked === runAllSummary.total
+                        ? "bg-[#3FA688] text-[#10261F]"
+                        : "bg-[#DC2F24] text-white"
+                    }`}
+                  >
+                    <span aria-hidden="true">
+                      {runAllSummary.blocked === runAllSummary.total ? "✓" : "!"}
+                    </span>
+                    <span>
+                      {runAllSummary.blocked} of {runAllSummary.total} attacks blocked
+                    </span>
+                  </span>
+                  <span className="text-xs font-semibold text-[#2A1E17]">
+                    run just now, {runAllSummary.durationSec} seconds ·{" "}
+                    {runAllSummary.totalRequests} requests
+                    {runAllSummary.failed > 0 ? ` · ${runAllSummary.failed} failed` : ""}
+                    {runAllSummary.infraErrors > 0
+                      ? ` · ${runAllSummary.infraErrors} network/rate error(s)`
+                      : ""}
+                  </span>
+                </div>
+              ) : (
+                <p className="text-xs font-bold text-[#2A1E17]">{statusMessage}</p>
+              )}
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {Object.keys(results).length > 0 && (
+                <button
+                  type="button"
+                  disabled={anyRunning}
+                  onClick={() => {
+                    setResults({});
+                    setRunAllSummary(null);
+                    setStatusMessage("Ready. Pick any attack or click Run all to test all 12.");
+                  }}
+                  className="min-h-[42px] rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-4 text-xs font-bold text-[#2A1E17] transition hover:bg-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={anyRunning}
+                onClick={() => void handleRunAll()}
+                className="min-h-[42px] rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-5 text-xs font-bold text-[#FAF5E6] shadow-[2px_2px_0_#F9C623] transition hover:-translate-y-0.5 hover:bg-[#3C2B22] active:scale-[0.97] disabled:translate-y-0 disabled:opacity-50 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+              >
+                {runningAll ? "Running all 12…" : "Run all"}
+              </button>
+            </div>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            {visibleAttacks.map((attack) => (
+            {ATTACK_CATALOG.map((attack) => (
               <AttackCard
                 key={attack.id}
                 attack={attack}
                 result={results[attack.id] ?? null}
                 runningThis={runningId === attack.id}
-                anyRunning={runningId !== null}
+                anyRunning={anyRunning}
                 onRun={(id) => void handleRunAttack(id)}
               />
             ))}
