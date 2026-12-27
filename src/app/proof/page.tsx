@@ -1,11 +1,13 @@
 import { AppHeader } from "@/components/AppHeader";
 import { ProofBoard } from "@/components/proof/ProofBoard";
+import { loadLatestEvalSummaryFromDisk } from "@/lib/proof/evals";
 import { loadProofFactsFromDisk } from "@/lib/proof/facts";
 
 export const dynamic = "force-static";
 
 export default function ProofPage() {
   const facts = loadProofFactsFromDisk();
+  const evalData = loadLatestEvalSummaryFromDisk();
 
   return (
     <div className="ed-shell min-h-screen">
@@ -21,7 +23,7 @@ export default function ProofPage() {
         aria-hidden="true"
       />
       <main className="ed-enter pb-10">
-        <ProofBoard facts={facts} />
+        <ProofBoard facts={facts} evalData={evalData} />
       </main>
     </div>
   );

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assertAllergenAttack,
@@ -12,7 +14,9 @@ import {
   assertWrongCityAttack,
   ATTACK_CATALOG,
 } from "@/lib/proof/attacks";
+import { loadLatestEvalSummaryFromDisk, sanitizeEvalText } from "@/lib/proof/evals";
 import { loadProofFactsFromDisk } from "@/lib/proof/facts";
+import { REQUIREMENT_ROWS } from "@/lib/proof/requirements";
 import {
   callMcpTool,
   mapRpcPayloadToResult,
@@ -250,5 +254,56 @@ describe("unit: proof board pure logic", () => {
         userAOrderId: "ord-a",
       }).passed
     ).toBe(false);
+  });
+
+  it("verifies every requirement code path exists on disk and status matches README feature table", () => {
+    const readmeText = fs.readFileSync(path.resolve(process.cwd(), "README.md"), "utf8");
+    const tableRows = new Map<string, string>();
+    for (const line of readmeText.split(/\r?\n/)) {
+      if (!line.startsWith("|")) continue;
+      const cells = line
+        .split("|")
+        .slice(1, -1)
+        .map((c) => c.trim());
+      if (cells.length >= 2 && cells[0] && cells[1]) {
+        tableRows.set(cells[0], cells[1]);
+      }
+    }
+
+    const codes = REQUIREMENT_ROWS.map((r) => r.code);
+    expect(codes).toEqual(
+      expect.arrayContaining(["M1", "M2", "M3", "M4", "M5", "M6", "G1", "G2", "G3", "Names"])
+    );
+
+    for (const row of REQUIREMENT_ROWS) {
+      expect(["Working", "Partly tested", "Not done"]).toContain(row.status);
+      expect(tableRows.get(row.readmeArea), `README row missing for ${row.code}`).toBe(
+        row.readmeStatus
+      );
+      expect(row.codePaths.length).toBeGreaterThan(0);
+      for (const relPath of row.codePaths) {
+        const abs = path.resolve(process.cwd(), relPath);
+        expect(fs.existsSync(abs), `Missing file referenced by ${row.code}: ${relPath}`).toBe(true);
+      }
+    }
+  });
+
+  it("reads latest 40-intent eval summary and strips any keys, tokens, emails, or addresses", () => {
+    const summary = loadLatestEvalSummaryFromDisk();
+    expect(summary.totalIntents).toBe(40);
+    expect(summary.rows.length).toBe(40);
+    expect(summary.avgPromptTokensPerCall).toBeGreaterThan(0);
+
+    const dirty =
+      "Bearer secret1234567890 key gsk_abcdefghijklmnop email demo@twiggy.test address=123 MG Road db postgres://user:pass@host/db";
+    const cleaned = sanitizeEvalText(dirty);
+    expect(cleaned).not.toContain("secret1234567890");
+    expect(cleaned).not.toContain("gsk_abcdefghijklmnop");
+    expect(cleaned).not.toContain("demo@twiggy.test");
+    expect(cleaned).not.toContain("123 MG Road");
+    expect(cleaned).not.toContain("postgres://");
+    expect(sanitizeEvalText("order something spicy under 300")).toBe(
+      "order something spicy under 300"
+    );
   });
 });

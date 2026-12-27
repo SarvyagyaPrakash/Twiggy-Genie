@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { AttackCard } from "@/components/proof/AttackCard";
 import { ATTACK_CATALOG, runAttackById, type AttackRunResult } from "@/lib/proof/attacks";
+import type { EvalSummaryData } from "@/lib/proof/evals";
 import type { ProofFacts } from "@/lib/proof/facts";
+import { EvalResultsTab } from "@/components/proof/EvalResultsTab";
+import { RequirementsTab } from "@/components/proof/RequirementsTab";
 
 type TabKey = "attacks" | "requirements" | "evals";
 
@@ -16,7 +19,7 @@ interface RunAllSummary {
   durationSec: string;
 }
 
-export function ProofBoard({ facts }: { facts: ProofFacts }) {
+export function ProofBoard({ facts, evalData }: { facts: ProofFacts; evalData: EvalSummaryData }) {
   const [activeTab, setActiveTab] = useState<TabKey>("attacks");
   const [runningId, setRunningId] = useState<number | null>(null);
   const [runningAll, setRunningAll] = useState(false);
@@ -217,17 +220,9 @@ export function ProofBoard({ facts }: { facts: ProofFacts }) {
         </section>
       )}
 
-      {activeTab === "requirements" && (
-        <section className="ed-card mt-6 p-6 text-sm text-[#4E3B30]">
-          Requirements table will be added in STEP 4.
-        </section>
-      )}
+      {activeTab === "requirements" && <RequirementsTab onSwitchTab={(tab) => setActiveTab(tab)} />}
 
-      {activeTab === "evals" && (
-        <section className="ed-card mt-6 p-6 text-sm text-[#4E3B30]">
-          Eval results view will be added in STEP 4.
-        </section>
-      )}
+      {activeTab === "evals" && <EvalResultsTab evalData={evalData} />}
     </div>
   );
 }

@@ -724,3 +724,12 @@
 - **How I can check it:** Open `/proof` on a running server and click `Run all` (`12 of 12 attacks blocked`), plus run `npm run lint && npm run typecheck && npm run test:unit && env -u DATABASE_URL -u AUTH_SECRET npm run build`.
 - **1 question a judge might ask:** _Why add a short pause and run the 12 attacks sequentially instead of all at once?_
   Running sequentially keeps total request bursts calm (~61 calls total), prevents false rate-limit failures, and isolates Attack 10 as the only intentional concurrent race test.
+
+## Proof Board STEP 4 — Requirements map (Tab 2) and eval results (Tab 3)
+
+- **What:** Added [requirements.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/lib/proof/requirements.ts), [evals.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/lib/proof/evals.ts), [RequirementsTab.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/proof/RequirementsTab.tsx), and [EvalResultsTab.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/proof/EvalResultsTab.tsx), wired both tabs into `/proof`, and added unit tests in [proof-logic.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/proof-logic.test.ts).
+- **Why:** Judges need a fast map from every brief item (`M1–M6`, `G1–G3`, bonuses, required route/tool names) to its verified status and real source files, plus an unfiltered look at the latest 40-intent eval run and Intent 13 fix.
+- **How it works:** At build time, `loadLatestEvalSummaryFromDisk()` reads `evals/results/`, selects the newest full 40-intent JSON file, computes average prompt tokens per model call, and strips any keys, bearer tokens, emails, DB URLs, or address strings with `sanitizeEvalText()`. Unit tests verify every path in `REQUIREMENT_ROWS` exists on disk and every `readmeArea`/`readmeStatus` matches `README.md`.
+- **How I can check it:** Run `npm run test:unit`, build with `env -u DATABASE_URL -u AUTH_SECRET npm run build`, and click tabs 2 and 3 on `/proof`.
+- **1 question a judge might ask:** _How do you prevent Tab 2 status strings or file paths from going stale as code evolves?_
+  A unit test reads `README.md` and resolves every `codePaths` entry on the filesystem during `npm run test:unit`, failing CI immediately if a file moves or a README status mismatches.
