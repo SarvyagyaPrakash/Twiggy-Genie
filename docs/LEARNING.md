@@ -742,3 +742,12 @@
 - **How I can check it:** Run `npm run format:check && npm run lint && npm run typecheck && npm test && env -u DATABASE_URL -u AUTH_SECRET npm run build && npm run e2e`.
 - **1 question a judge might ask:** _How do wide requirements and eval tables avoid breaking 375 px mobile layouts?_
   Each table sits inside an `overflow-x-auto` container inside its `.ed-card` card, keeping page-level horizontal overflow at zero (`scrollWidth <= innerWidth`).
+
+## Proof Board STEP 6 — Fast-forward merge to main and live site verification
+
+- **What:** Fast-forward merged `proof-board` into `main` (`658e7cd`), pushed to GitHub (`27b22e4..658e7cd`), waited for GitHub CI (`52084687736`) and Vercel deployment (`HTTP 200`), and verified `/proof` (all 12 attacks + Tabs 2–3), `/api/health`, `npm run mcp:e2e`, and a guest Confirm order on `https://twiggy-genie-sooty.vercel.app`.
+- **Why:** Releasing with a fast-forward merge and testing immediately on the live URL confirms the build-time dataset, eval snapshot, and browser calls work under production settings without touching the database or core routes.
+- **How it works:** Vercel statically built `/proof` using `data/` and `evals/results/2026-12-26T16-57-06.json`, while the browser executed live requests against `/api/eval/token` and `/mcp` (`11.4s`, `61` requests, `12/12` blocked).
+- **How I can check it:** Open `https://twiggy-genie-sooty.vercel.app/proof`, click `Run all`, visit `/api/health`, and run `npm run mcp:e2e -- https://twiggy-genie-sooty.vercel.app`.
+- **1 question a judge might ask:** _What happens if a release breaks something live on Vercel?_
+  Revert the merge with a normal `git revert` commit and push `main` instead of force-pushing or patching blindly, preserving history cleanly.
