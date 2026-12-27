@@ -10,6 +10,8 @@ import { RequirementsTab } from "@/components/proof/RequirementsTab";
 
 type TabKey = "attacks" | "requirements" | "evals";
 
+const TAB_ORDER: readonly TabKey[] = ["attacks", "requirements", "evals"];
+
 interface RunAllSummary {
   blocked: number;
   failed: number;
@@ -128,10 +130,27 @@ export function ProofBoard({ facts, evalData }: { facts: ProofFacts; evalData: E
             return (
               <button
                 key={tab.id}
+                id={`proof-tab-${tab.id}`}
                 role="tab"
                 type="button"
                 aria-selected={active}
+                aria-controls={`proof-panel-${tab.id}`}
+                tabIndex={active ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(e) => {
+                  const curIdx = TAB_ORDER.indexOf(tab.id);
+                  if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    const nextId = TAB_ORDER[(curIdx + 1) % TAB_ORDER.length];
+                    setActiveTab(nextId);
+                    document.getElementById(`proof-tab-${nextId}`)?.focus();
+                  } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    const prevId = TAB_ORDER[(curIdx - 1 + TAB_ORDER.length) % TAB_ORDER.length];
+                    setActiveTab(prevId);
+                    document.getElementById(`proof-tab-${prevId}`)?.focus();
+                  }
+                }}
                 className={`min-h-[42px] rounded-full border-[1.5px] border-[#2A1E17] px-4 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17] ${
                   active
                     ? "bg-[#2A1E17] text-[#FAF5E6] shadow-[2px_2px_0_#F9C623]"
@@ -146,7 +165,12 @@ export function ProofBoard({ facts, evalData }: { facts: ProofFacts; evalData: E
       </section>
 
       {activeTab === "attacks" && (
-        <section aria-label="Live attack checks" className="mt-6 space-y-4">
+        <section
+          id="proof-panel-attacks"
+          role="tabpanel"
+          aria-labelledby="proof-tab-attacks"
+          className="mt-6 space-y-4"
+        >
           <div className="ed-card flex flex-wrap items-center justify-between gap-3 p-4">
             <div role="status" aria-live="polite" className="min-w-0 flex-1">
               {runAllSummary ? (
@@ -220,9 +244,17 @@ export function ProofBoard({ facts, evalData }: { facts: ProofFacts; evalData: E
         </section>
       )}
 
-      {activeTab === "requirements" && <RequirementsTab onSwitchTab={(tab) => setActiveTab(tab)} />}
+      {activeTab === "requirements" && (
+        <div id="proof-panel-requirements" role="tabpanel" aria-labelledby="proof-tab-requirements">
+          <RequirementsTab onSwitchTab={(tab) => setActiveTab(tab)} />
+        </div>
+      )}
 
-      {activeTab === "evals" && <EvalResultsTab evalData={evalData} />}
+      {activeTab === "evals" && (
+        <div id="proof-panel-evals" role="tabpanel" aria-labelledby="proof-tab-evals">
+          <EvalResultsTab evalData={evalData} />
+        </div>
+      )}
     </div>
   );
 }

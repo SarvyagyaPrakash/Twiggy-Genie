@@ -1456,9 +1456,17 @@ export function LandingPage() {
               <li>
                 <Link
                   href="/connect"
-                  className="ed-mono inline-flex min-h-[36px] items-center text-xs hover:underline"
+                  className="ed-mono inline-flex min-h-[36px] items-center text-xs hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
                 >
                   MCP endpoint (/mcp)
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/proof"
+                  className="inline-flex min-h-[36px] items-center hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+                >
+                  Try to break it
                 </Link>
               </li>
             </ul>

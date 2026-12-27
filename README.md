@@ -72,6 +72,8 @@ No clone, no keys, nothing to install.
    curl -sS https://twiggy-genie-sooty.vercel.app/api/health
    ```
 
+4. **Try to break it.** Open [twiggy-genie-sooty.vercel.app/proof](https://twiggy-genie-sooty.vercel.app/proof) to run 12 live safety, confirmation, and isolation attacks against `/mcp`, inspect where each requirement lives, and view the latest 40-intent eval run.
+
 | Home                                                 | Genie chat, safety receipt, suggestions, and Quick Order                       |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
 | ![Twiggy Genie home page](docs/screenshots/home.png) | ![Genie chat with cart and safety receipt](docs/screenshots/genie-preview.png) |

@@ -733,3 +733,12 @@
 - **How I can check it:** Run `npm run test:unit`, build with `env -u DATABASE_URL -u AUTH_SECRET npm run build`, and click tabs 2 and 3 on `/proof`.
 - **1 question a judge might ask:** _How do you prevent Tab 2 status strings or file paths from going stale as code evolves?_
   A unit test reads `README.md` and resolves every `codePaths` entry on the filesystem during `npm run test:unit`, failing CI immediately if a file moves or a README status mismatches.
+
+## Proof Board STEP 5 — Accessibility, links, 375 px check, and full suite
+
+- **What:** Added the `"Try to break it"` footer link in [LandingPage.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/LandingPage.tsx), added step 4 (`Try to break it`) under `Try it live` in [README.md](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/README.md), added `ArrowLeft`/`ArrowRight` keyboard tab controls and `tabpanel` links in [ProofBoard.tsx](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/components/proof/ProofBoard.tsx), and added [proof.spec.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/e2e/proof.spec.ts).
+- **Why:** Judges often inspect pages from mobile viewports (`375 px`) and keyboard navigation, and we need the full test suite (`npm test`), Playwright E2E, and secret-free build green before merging `proof-board`.
+- **How it works:** Each `[role="tab"]` supports roving `tabIndex` and `ArrowLeft`/`ArrowRight` focus transitions tied to `aria-controls` panels, wide tables scroll cleanly inside `.overflow-x-auto` containers without pushing `document.documentElement.scrollWidth` past `375 px`, and Playwright verifies zero console errors across all three tabs.
+- **How I can check it:** Run `npm run format:check && npm run lint && npm run typecheck && npm test && env -u DATABASE_URL -u AUTH_SECRET npm run build && npm run e2e`.
+- **1 question a judge might ask:** _How do wide requirements and eval tables avoid breaking 375 px mobile layouts?_
+  Each table sits inside an `overflow-x-auto` container inside its `.ed-card` card, keeping page-level horizontal overflow at zero (`scrollWidth <= innerWidth`).
