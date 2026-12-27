@@ -1,5 +1,11 @@
 # AI Usage Log
 
+## How I Used AI (Honest Summary)
+
+- **Tools used:** I used **Claude** for planning and prompt design, and **Antigravity** as the coding agent inside the repository. At runtime, Twiggy Genie calls free-tier **Google Gemini**, **Groq**, and **OpenRouter** models (₹0 spend, no billing card attached).
+- **What the AI generated vs. what I did:** Antigravity generated the initial Next.js scaffolding, Drizzle schema, service modules, unit/integration tests, and UI components. I directed the architecture, reviewed diffs, ran live checks, and caught bugs that required fixes — including the `spice_level: 0` constraint mismatch in `data/dishes.json` (`79c5d4e`), the post-preview restore bug (`4af110a`), and the intent `#13` over-budget dessert staying in the cart (`f5a151b`).
+- **Ownership:** I can explain every part of the codebase, every safety rule, and every trade-off in the 20-minute walkthrough.
+
 | Date       | Tool        | What was asked                                                                                                                 | What was generated                                                                                                                                                                                     | What I changed                                                                                 |
 | ---------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | 2026-12-22 | Antigravity | STEP 0: Summarize project, dataset, questions, and risks from `PART1_AGENT_PROMPT.md` and `data/`                              | Project summary, dataset counts, clarifications, and risk list                                                                                                                                         | Answered clarification questions (gitignore `text.txt`, cookie Origin check, Vercel ready)     |
