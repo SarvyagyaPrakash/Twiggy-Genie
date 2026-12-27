@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { BrandLogo } from "@/components/BrandLogo";
 import { KNOWN_ALLERGENS, type Diet } from "@/server/contracts/safety";
 
 interface TableMemberView {
@@ -226,51 +227,69 @@ export default function GuestTablePage() {
   const otherItems = table?.items.filter((i) => i.eater_id !== table.current_member?.id) ?? [];
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <Link href="/" className="text-base font-bold text-teal-800">
-              Twiggy Genie
+    <div className="ed-shell min-h-screen">
+      <header className="sticky top-0 z-40 border-b-[1.5px] border-[#2A1E17] bg-[#F9C623]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link href="/" className="flex items-center gap-2">
+              <BrandLogo size={60} />
+              <span className="ed-serif text-lg font-black text-[#2A1E17] italic">
+                Twiggy Genie
+              </span>
             </Link>
-            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800">
+            <span className="ed-mono rounded-full border border-[#2A1E17] bg-[#FAF5E6] px-2.5 py-0.5 text-[10px] font-bold text-[#2A1E17] uppercase">
               Group Table · Guest View
             </span>
           </div>
           {table?.restaurant && (
-            <span className="text-xs text-slate-600">
+            <span className="ed-mono text-xs font-bold text-[#2A1E17]">
               {table.restaurant.name} ({table.restaurant.city}) · {table.members.length}/
               {table.max_members} joined
             </span>
           )}
         </div>
       </header>
+      <div
+        className="ed-drip-divider"
+        style={
+          {
+            "--drip-top": "#F9C623",
+            "--drip-bottom": "#FAF5E6",
+          } as React.CSSProperties
+        }
+        aria-hidden="true"
+      />
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <main className="ed-enter mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {loading ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-            Loading group table...
-          </div>
+          <div className="ed-card p-6 text-sm text-[#4E3B30]">Loading group table...</div>
         ) : fatalError || !table ? (
-          <div className="rounded-xl border border-rose-200 bg-white p-6 text-center">
-            <h1 className="text-lg font-semibold text-slate-900">Group table unavailable</h1>
-            <p className="mt-2 text-sm text-rose-700">{fatalError ?? "Table link is invalid."}</p>
+          <div className="ed-card p-8 text-center">
+            <h1 className="ed-serif text-2xl font-black text-[#2A1E17] italic">
+              Group table unavailable
+            </h1>
+            <p className="mt-2 text-sm font-medium text-[#B62219]">
+              {fatalError ?? "Table link is invalid."}
+            </p>
             <Link
               href="/"
-              className="mt-4 inline-block rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+              className="mt-5 inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-5 text-xs font-bold text-[#FAF5E6]"
             >
               Back to Twiggy Genie
             </Link>
           </div>
         ) : (
-          <div className="space-y-4">
-            <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="space-y-5">
+            <section className="ed-card p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h1 className="text-xl font-bold text-slate-900">
+                  <p className="ed-mono text-[10px] font-bold tracking-wider text-[#B62219] uppercase">
+                    HOSTED GROUP TABLE
+                  </p>
+                  <h1 className="ed-serif mt-1 text-2xl font-black text-[#2A1E17] italic sm:text-3xl">
                     {table.restaurant?.name ?? "Group Order"}
                   </h1>
-                  <p className="text-xs text-slate-600">
+                  <p className="ed-mono mt-1 text-xs text-[#4E3B30]">
                     {table.restaurant?.cuisine} · {table.restaurant?.city} · Open{" "}
                     {table.restaurant?.open_hours}. The host previews and places the final order.
                   </p>
@@ -279,7 +298,7 @@ export default function GuestTablePage() {
                   <button
                     type="button"
                     onClick={() => setEditingProfile(true)}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-teal-700"
+                    className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-4 py-1.5 text-xs font-bold text-[#2A1E17] transition hover:bg-[#F9C623]"
                   >
                     Edit my diet / allergies
                   </button>
@@ -290,7 +309,7 @@ export default function GuestTablePage() {
             {actionError && (
               <div
                 role="alert"
-                className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-900"
+                className="rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#DC2F24] px-4 py-2.5 text-xs font-bold text-white"
               >
                 {actionError}
               </div>
@@ -299,9 +318,9 @@ export default function GuestTablePage() {
             {table.conflicts.length > 0 && (
               <div
                 role="alert"
-                className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-xs text-rose-900"
+                className="rounded-[14px] border-[1.5px] border-[#2A1E17] bg-[#DC2F24] p-4 text-xs text-white shadow-[3px_3px_0_#2A1E17]"
               >
-                <p className="font-semibold">Table safety conflicts detected</p>
+                <p className="font-bold">Table safety conflicts detected</p>
                 <ul className="mt-1.5 list-disc space-y-1 pl-4">
                   {table.conflicts.map((c) => (
                     <li key={c.cart_item_id}>
@@ -315,12 +334,12 @@ export default function GuestTablePage() {
             {(!joined || editingProfile) && (
               <form
                 onSubmit={(e) => void handleJoinSubmit(e)}
-                className="rounded-xl border border-teal-200 bg-white p-5 shadow-xs"
+                className="ed-card bg-[#F9C623] p-5 sm:p-6"
               >
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="ed-serif text-xl font-black text-[#2A1E17] italic">
                   {joined ? "Update your dietary rules" : "Join this table (no account needed)"}
                 </h2>
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-1 text-xs font-medium text-[#4E3B30]">
                   Your diet and allergies mark safe vs blocked dishes for you and warn the table on
                   shared items.
                 </p>
@@ -329,7 +348,7 @@ export default function GuestTablePage() {
                   <div>
                     <label
                       htmlFor="guest-name"
-                      className="block text-xs font-medium text-slate-700"
+                      className="ed-mono block text-xs font-bold text-[#2A1E17] uppercase"
                     >
                       Your name
                     </label>
@@ -341,22 +360,24 @@ export default function GuestTablePage() {
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="e.g. Aarav"
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                      className="mt-1 w-full rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3 py-2 text-sm text-[#2A1E17]"
                     />
                   </div>
 
                   <div>
-                    <span className="block text-xs font-medium text-slate-700">Diet</span>
+                    <span className="ed-mono block text-xs font-bold text-[#2A1E17] uppercase">
+                      Diet
+                    </span>
                     <div className="mt-1 flex flex-wrap gap-1.5">
                       {DIETS.map((d) => (
                         <button
                           key={d}
                           type="button"
                           onClick={() => setDiet(d)}
-                          className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium capitalize ${
+                          className={`rounded-full border-[1.5px] border-[#2A1E17] px-3 py-1.5 text-xs font-bold capitalize ${
                             diet === d
-                              ? "border-teal-700 bg-teal-50 text-teal-900"
-                              : "border-slate-300 bg-white text-slate-700"
+                              ? "bg-[#2A1E17] text-[#FAF5E6]"
+                              : "bg-[#FAF5E6] text-[#2A1E17]"
                           }`}
                         >
                           {d}
@@ -367,7 +388,7 @@ export default function GuestTablePage() {
                 </div>
 
                 <div className="mt-4">
-                  <span className="block text-xs font-medium text-slate-700">
+                  <span className="ed-mono block text-xs font-bold text-[#2A1E17] uppercase">
                     Allergens to block
                   </span>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -378,10 +399,8 @@ export default function GuestTablePage() {
                           key={a}
                           type="button"
                           onClick={() => toggleAllergen(a)}
-                          className={`rounded-full border px-2.5 py-1 text-xs ${
-                            active
-                              ? "border-rose-600 bg-rose-50 font-medium text-rose-800"
-                              : "border-slate-300 bg-white text-slate-700"
+                          className={`ed-mono rounded-full border-[1.5px] border-[#2A1E17] px-3 py-1 text-xs font-bold ${
+                            active ? "bg-[#DC2F24] text-white" : "bg-[#FAF5E6] text-[#2A1E17]"
                           }`}
                         >
                           {a}
@@ -395,7 +414,7 @@ export default function GuestTablePage() {
                   <button
                     type="submit"
                     disabled={busy || !displayName.trim()}
-                    className="rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                    className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-5 py-2 text-xs font-bold text-[#FAF5E6] disabled:opacity-50"
                   >
                     {busy ? "Saving..." : joined ? "Save restrictions" : "Join table"}
                   </button>
@@ -403,7 +422,7 @@ export default function GuestTablePage() {
                     <button
                       type="button"
                       onClick={() => setEditingProfile(false)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700"
+                      className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-4 py-2 text-xs font-bold text-[#2A1E17]"
                     >
                       Cancel
                     </button>
@@ -412,32 +431,28 @@ export default function GuestTablePage() {
               </form>
             )}
 
-            <div className="grid gap-4 lg:grid-cols-12">
+            <div className="grid gap-5 lg:grid-cols-12">
               <section className="space-y-3 lg:col-span-8">
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-                  <h2 className="text-sm font-semibold text-slate-900">
+                <div className="ed-card p-5">
+                  <h2 className="ed-serif text-lg font-black text-[#2A1E17] italic">
                     Menu checked for {table.current_member?.display_name ?? "you"}
                   </h2>
-                  <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     {table.menu.map((dish) => (
                       <div
                         key={dish.id}
-                        className={`flex flex-col justify-between rounded-lg border p-3 ${
-                          !joined
-                            ? "border-slate-200 bg-white"
-                            : dish.safe
-                              ? "border-slate-200 bg-white"
-                              : "border-rose-200 bg-rose-50/40"
+                        className={`flex flex-col justify-between rounded-[12px] border-[1.5px] border-[#2A1E17] p-3.5 ${
+                          !joined || dish.safe ? "bg-[#FAF5E6]" : "bg-[#FFE9E7]"
                         }`}
                       >
                         <div>
                           <div className="flex items-start justify-between gap-2">
-                            <p className="text-sm font-semibold text-slate-900">{dish.name}</p>
-                            <span className="shrink-0 text-xs font-semibold text-slate-900">
+                            <p className="text-sm font-bold text-[#2A1E17]">{dish.name}</p>
+                            <span className="ed-mono shrink-0 text-xs font-bold text-[#2A1E17]">
                               ₹{dish.price}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-[11px] text-slate-500">
+                          <p className="ed-mono mt-1 text-[11px] text-[#4E3B30]">
                             {dish.veg_type}
                             {dish.jain_friendly ? " · Jain" : ""} · Spice {dish.spice_level}/5
                             {dish.allergens.length > 0
@@ -446,8 +461,10 @@ export default function GuestTablePage() {
                           </p>
                           {joined && (
                             <p
-                              className={`mt-1.5 text-[11px] font-medium ${
-                                dish.safe ? "text-teal-800" : "text-rose-700"
+                              className={`ed-mono mt-2 inline-block rounded-full border border-[#2A1E17] px-2 py-0.5 text-[10px] font-bold ${
+                                dish.safe
+                                  ? "bg-[#3FA688] text-[#10261F]"
+                                  : "bg-[#DC2F24] text-white"
                               }`}
                             >
                               {dish.safe ? "Safe for you" : dish.safety_reason}
@@ -458,7 +475,7 @@ export default function GuestTablePage() {
                           type="button"
                           disabled={!joined || !dish.safe || busy}
                           onClick={() => void handleAddDish(dish.id)}
-                          className="mt-3 w-full rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                          className="mt-3 w-full rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-3 py-1.5 text-xs font-bold text-[#FAF5E6] transition hover:bg-[#3C2B22] disabled:cursor-not-allowed disabled:bg-[#E5DEC9] disabled:text-[#4E3B30]"
                         >
                           {!joined ? "Join first" : dish.safe ? "Add my item" : "Blocked"}
                         </button>
@@ -469,25 +486,25 @@ export default function GuestTablePage() {
               </section>
 
               <aside className="space-y-4 lg:col-span-4">
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-                  <h2 className="text-sm font-semibold text-slate-900">
+                <div className="ed-card p-4">
+                  <h2 className="ed-serif text-base font-black text-[#2A1E17] italic">
                     Your items ({myItems.reduce((s, i) => s + i.quantity, 0)}/
                     {table.max_items_per_member})
                   </h2>
                   {myItems.length === 0 ? (
-                    <p className="mt-2 text-xs text-slate-500">
+                    <p className="mt-2 text-xs text-[#4E3B30]">
                       {joined ? "Pick safe dishes from the menu." : "Join the table to add dishes."}
                     </p>
                   ) : (
-                    <ul className="mt-2.5 space-y-2">
+                    <ul className="mt-3 space-y-2">
                       {myItems.map((it) => (
                         <li
                           key={it.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 p-2 text-xs"
+                          className="flex items-center justify-between gap-2 rounded-[10px] border border-[#2A1E17] bg-[#FAF5E6] p-2.5 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-slate-900">{it.name}</p>
-                            <p className="text-[11px] text-slate-600">₹{it.line_total}</p>
+                            <p className="truncate font-bold text-[#2A1E17]">{it.name}</p>
+                            <p className="ed-mono text-[11px] text-[#4E3B30]">₹{it.line_total}</p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
                             <button
@@ -495,17 +512,17 @@ export default function GuestTablePage() {
                               disabled={busy}
                               aria-label={`Decrease ${it.name}`}
                               onClick={() => void handleSetItemQty(it.id, it.quantity - 1)}
-                              className="h-6 w-6 rounded border border-slate-300 bg-white font-bold"
+                              className="h-7 w-7 rounded-full border border-[#2A1E17] bg-white font-bold"
                             >
                               -
                             </button>
-                            <span className="w-4 text-center font-semibold">{it.quantity}</span>
+                            <span className="ed-mono w-5 text-center font-bold">{it.quantity}</span>
                             <button
                               type="button"
                               disabled={busy}
                               aria-label={`Increase ${it.name}`}
                               onClick={() => void handleSetItemQty(it.id, it.quantity + 1)}
-                              className="h-6 w-6 rounded border border-slate-300 bg-white font-bold"
+                              className="h-7 w-7 rounded-full border border-[#2A1E17] bg-white font-bold"
                             >
                               +
                             </button>
@@ -516,18 +533,18 @@ export default function GuestTablePage() {
                   )}
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-                  <h2 className="text-sm font-semibold text-slate-900">
+                <div className="ed-card p-4">
+                  <h2 className="ed-serif text-base font-black text-[#2A1E17] italic">
                     Table ({table.members.length} members)
                   </h2>
-                  <ul className="mt-2 space-y-1.5 text-xs">
+                  <ul className="mt-2.5 space-y-1.5 text-xs">
                     {table.members.map((m) => (
                       <li key={m.id} className="flex items-center justify-between gap-2">
-                        <span className="text-slate-800">
+                        <span className="font-medium text-[#2A1E17]">
                           {m.display_name} ({m.diet}
                           {m.allergens.length > 0 ? `, no ${m.allergens.join("/")}` : ""})
                         </span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="ed-mono text-[11px] text-[#4E3B30]">
                           {m.item_count === 0 ? "Waiting" : `${m.item_count} items`}
                         </span>
                       </li>
@@ -535,24 +552,24 @@ export default function GuestTablePage() {
                   </ul>
 
                   {otherItems.length > 0 && (
-                    <div className="mt-3 border-t border-slate-100 pt-2.5">
-                      <p className="text-[11px] font-semibold text-slate-600 uppercase">
+                    <div className="mt-3 border-t border-[#2A1E17]/15 pt-2.5">
+                      <p className="ed-mono text-[10px] font-bold text-[#9E1C14] uppercase">
                         Other table items
                       </p>
-                      <ul className="mt-1.5 space-y-1 text-xs text-slate-700">
+                      <ul className="mt-1.5 space-y-1 text-xs text-[#2A1E17]">
                         {otherItems.map((it) => (
                           <li key={it.id} className="flex justify-between gap-2">
                             <span>
                               {it.quantity} × {it.name} ({it.eater_name})
                             </span>
-                            <span>₹{it.line_total}</span>
+                            <span className="ed-mono font-bold">₹{it.line_total}</span>
                           </li>
                         ))}
                       </ul>
                     </div>
                   )}
 
-                  <div className="mt-3 border-t border-slate-100 pt-2 text-xs font-semibold text-slate-900">
+                  <div className="ed-mono mt-3 border-t border-[#2A1E17]/15 pt-2.5 text-xs font-bold text-[#2A1E17]">
                     Table total: ₹{table.total}
                   </div>
                 </div>

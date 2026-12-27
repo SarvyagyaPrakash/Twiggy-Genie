@@ -25,12 +25,16 @@ export function PreviewCard({
   preview,
   confirming,
   confirmedOrderId,
+  superseded = false,
+  error = null,
   onConfirm,
   onChangeSomething,
 }: {
   preview: PreviewCardData;
   confirming: boolean;
   confirmedOrderId: string | null;
+  superseded?: boolean;
+  error?: string | null;
   onConfirm: (confirmationId: string) => void;
   onChangeSomething: () => void;
 }) {
@@ -38,23 +42,23 @@ export function PreviewCard({
   const items = preview.items ?? [];
 
   return (
-    <div className="mt-3 rounded-xl border border-teal-200 bg-white p-4 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+    <div className="mt-3 rounded-[14px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] p-4 shadow-[3px_3px_0_#2A1E17]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A1E17]/15 pb-2.5">
         <div>
-          <p className="text-xs font-semibold tracking-wide text-teal-800 uppercase">
+          <p className="ed-mono text-[10px] font-bold tracking-wider text-[#B62219] uppercase">
             Order Preview
           </p>
-          <p className="text-sm font-semibold text-slate-900">
+          <p className="ed-serif text-base font-black text-[#2A1E17] italic">
             {preview.restaurant?.name ?? "Selected restaurant"}
           </p>
         </div>
-        <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-900">
+        <span className="ed-mono rounded-full border border-[#2A1E17] bg-[#F9C623] px-3 py-0.5 text-xs font-bold text-[#2A1E17]">
           ₹{preview.total} · {preview.eta_minutes}m{preview.eta_estimated ? " (est)" : ""}
         </span>
       </div>
 
       {items.length > 0 && (
-        <ul className="mt-2.5 space-y-1 text-xs text-slate-700">
+        <ul className="mt-2.5 space-y-1 text-xs text-[#2A1E17]">
           {items.map((it) => (
             <li
               key={`${it.dish_id}-${it.eater_id ?? "shared"}`}
@@ -63,24 +67,34 @@ export function PreviewCard({
               <span>
                 {it.quantity} × {it.name}
                 {it.eater_name ? (
-                  <span className="ml-1 text-[11px] text-slate-500">({it.eater_name})</span>
+                  <span className="ml-1 text-[11px] text-[#4E3B30]">({it.eater_name})</span>
                 ) : null}
               </span>
-              <span className="font-medium">₹{it.line_total}</span>
+              <span className="ed-mono font-bold">₹{it.line_total}</span>
             </li>
           ))}
         </ul>
       )}
 
       {rules.length > 0 && (
-        <div className="mt-3 rounded-lg bg-slate-50 p-2.5">
-          <p className="text-[11px] font-semibold tracking-wide text-slate-600 uppercase">
+        <div className="mt-3 rounded-[10px] border border-[#2A1E17] bg-white p-2.5">
+          <p className="ed-mono text-[10px] font-bold tracking-wider text-[#2A1E17] uppercase">
             Safety Receipt
           </p>
-          <ul className="mt-1.5 space-y-1 text-xs">
+          <ul className="ed-mono mt-1.5 space-y-1 text-[11px]">
             {rules.map((r) => (
-              <li key={r.rule} className={r.ok ? "text-teal-800" : "font-medium text-rose-700"}>
-                {r.ok ? "PASS" : "FAIL"} · {r.message}
+              <li
+                key={r.rule}
+                className={r.ok ? "font-bold text-[#10261F]" : "font-bold text-[#B62219]"}
+              >
+                <span
+                  className={`mr-1.5 inline-block rounded px-1 py-0.2 ${
+                    r.ok ? "bg-[#3FA688] text-[#10261F]" : "bg-[#DC2F24] text-white"
+                  }`}
+                >
+                  {r.ok ? "PASS" : "FAIL"}
+                </span>
+                {r.message}
               </li>
             ))}
           </ul>
@@ -88,7 +102,7 @@ export function PreviewCard({
       )}
 
       {preview.warnings && preview.warnings.length > 0 && (
-        <ul className="mt-2 space-y-1 text-xs text-amber-800">
+        <ul className="mt-2 space-y-1 text-xs font-medium text-[#9E1C14]">
           {preview.warnings.map((w) => (
             <li key={w}>Warning: {w}</li>
           ))}
@@ -96,27 +110,41 @@ export function PreviewCard({
       )}
 
       {confirmedOrderId ? (
-        <p className="mt-3 rounded-lg bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-900">
+        <p className="ed-mono mt-3 rounded-[10px] border border-[#2A1E17] bg-[#3FA688] px-3 py-2 text-xs font-bold text-[#10261F]">
           Confirmed and placed! Order ID: {confirmedOrderId}
         </p>
+      ) : superseded ? (
+        <p className="ed-mono mt-3 rounded-[10px] border border-[#2A1E17]/40 bg-white px-3 py-2 text-xs font-bold text-[#4E3B30]">
+          Superseded by a newer preview below.
+        </p>
       ) : (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={confirming}
-            onClick={() => onConfirm(preview.confirmation_id)}
-            className="rounded-lg bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-50 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
-          >
-            {confirming ? "Placing..." : "Confirm order"}
-          </button>
-          <button
-            type="button"
-            disabled={confirming}
-            onClick={onChangeSomething}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
-          >
-            Change something
-          </button>
+        <div className="mt-3 space-y-2">
+          {error && (
+            <p
+              role="alert"
+              className="rounded-[10px] border border-[#2A1E17] bg-[#DC2F24] px-3 py-2 text-xs font-bold text-white"
+            >
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={confirming}
+              onClick={() => onConfirm(preview.confirmation_id)}
+              className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-4 py-1.5 text-xs font-bold text-[#FAF5E6] transition hover:bg-[#3C2B22] disabled:opacity-50 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+            >
+              {confirming ? "Placing..." : "Confirm order"}
+            </button>
+            <button
+              type="button"
+              disabled={confirming}
+              onClick={onChangeSomething}
+              className="rounded-full border-[1.5px] border-[#2A1E17] bg-white px-4 py-1.5 text-xs font-bold text-[#2A1E17] transition hover:bg-[#F9C623] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+            >
+              Change something
+            </button>
+          </div>
         </div>
       )}
     </div>

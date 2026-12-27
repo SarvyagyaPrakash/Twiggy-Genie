@@ -7,6 +7,20 @@ const AFFIRMATIVE_PHRASES = new Set([
   "okay",
   "sure",
   "confirm",
+  "confirm order",
+  "confirm the order",
+  "yes confirm",
+  "yes confirm order",
+  "yes place order",
+  "yes place the order",
+  "place order",
+  "yes order",
+  "yes order it",
+  "order now",
+  "ok confirm",
+  "ok place order",
+  "okay place order",
+  "sure place order",
   "go ahead",
   "place it",
   "place the order",
@@ -14,6 +28,10 @@ const AFFIRMATIVE_PHRASES = new Set([
   "haan",
   "ha",
   "haan kar do",
+  "haan order kar do",
+  "haan place order",
+  "haan confirm",
+  "haan confirm kar do",
   "kar do",
   "theek hai",
   "theek",
@@ -122,6 +140,9 @@ const HINGLISH_DO_PREFIX_VERBS = new Set([
 const FOOD_OR_CONSTRAINT_HINT =
   /(?:\b(?:veg|nonveg|non-veg|jain|egg|eggetarian|spicy|teekha|tikha|mild|sweet|meetha|mitha|light|halka|heavy|biryani|paneer|dosa|idli|upma|pizza|burger|pasta|noodles|rice|curry|thali|dessert|drink|chai|coffee|soup|salad|chaat|samosa|roti|naan|dal|sabzi|poha|halwa|lassi|khana|khane|khaun|bhookh|eat|nasta|nashta|breakfast|lunch|dinner|snack|indian|chinese|italian|south|north|usual|suggest|recommend|table|under|below|less\s+than|andar|kam|zyada|rs|rupees|₹|min|minutes|eta|cheap|budget|peanuts?|dairy|gluten|soy|shellfish|sesame|mustard|nuts?|onion|garlic|r\d{3}|d\d{4}|[1-9]\d{2,3})\b|मसाला|डोसा|इडली|पनीर|बिरयानी|चाट|समोसा|वेज|जैन|तीखा|स्पाइसी|लाइट|हल्का|मीठा|खाना|पीनट|मूंगफली|रुपये|अंदर|बजट)/i;
 
+const NON_VAGUE_INTENT_HINT =
+  /\b(?:track|tracking|status|where|kahan|kahaan|cancel|order|orders|usual|repeat|suggest|recommend|table|group|profile|cart|help)\b/i;
+
 const EDIT_PHRASE_HINT =
   /\b(make(?:\s+it)?|ek\s+aur|double|swap|change|badal|badlo|hatao|hatado|remove|clear|delete|another|more|less|cheaper|sasta|costlier|add(?:\s+kar)?|reduce|kam|zyada|jyada|instead|extra|(?:do|teen|chaar|char|paanch|[2-9])\s+kar\s+do)\b/i;
 
@@ -148,8 +169,10 @@ function normalizeUtterance(text: string): string {
   const cleaned = text
     .trim()
     .toLowerCase()
+    .replace(/,/g, " ")
     .replace(/[.!,]+$/g, "")
-    .replace(/\s+/g, " ");
+    .replace(/\s+/g, " ")
+    .trim();
   if (!cleaned || cleaned.includes("?")) return "";
   const tokens = cleaned.split(" ").filter((t) => !POLITENESS_WORDS.has(t));
   return tokens.join(" ").trim();
@@ -242,7 +265,8 @@ export function checkDeterministicPreReply(
     wordCount <= 5 &&
     !FOOD_OR_CONSTRAINT_HINT.test(trimmed) &&
     !EDIT_PHRASE_HINT.test(trimmed) &&
-    !QUANTITY_WORD_HINT.test(trimmed)
+    !QUANTITY_WORD_HINT.test(trimmed) &&
+    !NON_VAGUE_INTENT_HINT.test(trimmed)
   ) {
     return {
       reply:
@@ -252,6 +276,31 @@ export function checkDeterministicPreReply(
   }
 
   return null;
+}
+
+const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
+
+/** Detect a direct order-tracking request so it routes straight to live status instead of the LLM. */
+export function detectTrackOrderIntent(text: string): { isTrack: boolean; orderId?: string } {
+  const norm = text
+    .trim()
+    .toLowerCase()
+    .replace(/[?.!,]+$/g, "")
+    .replace(/\s+/g, " ");
+  if (!norm || norm.length > 80) return { isTrack: false };
+  // Never intercept multi-intent requests that also mention food/editing.
+  if (FOOD_OR_CONSTRAINT_HINT.test(norm) || /\b(?:cancel|clear|remove)\b/i.test(norm)) {
+    return { isTrack: false };
+  }
+  const uuidMatch = text.match(UUID_RE);
+  const directTrack =
+    /^(?:track(?:\s+(?:my|the|latest|last))?\s+order|track\s+order|check\s+(?:my\s+)?order(?:\s+status)?|order\s+status|where(?:'s|\s+is)\s+(?:my|the)\s+order|mera\s+order\s+(?:kahan|kahaan)\s+hai|order\s+(?:kahan|kahaan)\s+hai)$/i.test(
+      norm
+    );
+  if (directTrack || (uuidMatch && /\b(?:track|status|where)\b/i.test(norm))) {
+    return uuidMatch ? { isTrack: true, orderId: uuidMatch[0] } : { isTrack: true };
+  }
+  return { isTrack: false };
 }
 
 export interface TurnLimits {

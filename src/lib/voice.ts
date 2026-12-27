@@ -1,9 +1,33 @@
 export type SpeechLang = "en-IN" | "hi-IN";
 export type VoiceInputMode = "whisper" | "browser" | "typing";
 
-export const AUTO_SEND_DELAY_MS = 1500;
+export const AUTO_SEND_DELAY_MS = 8000;
 export const MAX_VOICE_BYTES = 1024 * 1024;
 export const MAX_VOICE_SECONDS = 20;
+
+const DEVANAGARI_SCRIPT_RE = /[\u0900-\u097F]/;
+const HINGLISH_WORDS_RE =
+  /\b(mujhe|chahiye|chahie|kuch|haan|nahi|nahin|theek|thik|kar\s+do|karo|rehne|andar|bina|teekha|meetha|halka|bhej|khana|zyada|kam|badal|ruko|mat|bhai|yaar|kya|kitna|kitne|kaun|aur|ek|teen|chaar|paanch)\b/i;
+
+/** Detect whether a spoken/typed query is Hindi/Hinglish or English. */
+export function detectSpeechLanguage(text: string, upstreamLanguage?: string): SpeechLang {
+  const clean = text.trim();
+  if (DEVANAGARI_SCRIPT_RE.test(clean) || HINGLISH_WORDS_RE.test(clean)) {
+    return "hi-IN";
+  }
+  const upstream = (upstreamLanguage ?? "").trim().toLowerCase();
+  if (!clean && (upstream === "hi" || upstream === "hindi")) {
+    return "hi-IN";
+  }
+  // If Whisper reported Hindi on short/mixed phrases that contain Roman Hindi helper words like "do" or "se"
+  if (
+    (upstream === "hi" || upstream === "hindi") &&
+    /\b(do|se|ko|ka|ki|ke|hai|hain|hoon|mein|pe|par)\b/i.test(clean)
+  ) {
+    return "hi-IN";
+  }
+  return "en-IN";
+}
 
 export const RECORDER_MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
@@ -186,7 +210,7 @@ export interface VoiceAutoSendCallbacks {
 /**
  * Pure controller enforcing the voice confirmation rule:
  * - Interim text never triggers sending.
- * - Final text is displayed for `delayMs` (~1.5s) with an explicit cancel path before sending.
+ * - Final text is displayed for `delayMs` (8s) with an explicit cancel path before sending.
  */
 export class VoiceAutoSendController {
   private timer: ReturnType<typeof setTimeout> | null = null;

@@ -156,23 +156,23 @@ export function OrderTrackerCard({
 
   return (
     <div
-      className="mt-2 rounded-xl border border-teal-200 bg-white p-3.5 shadow-xs"
+      className="mt-2 rounded-[14px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] p-4 shadow-[3px_3px_0_#2A1E17]"
       aria-live="polite"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[11px] font-semibold tracking-wide text-teal-800 uppercase">
+          <p className="ed-mono text-[10px] font-bold tracking-wider text-[#B62219] uppercase">
             Live Order Tracker · #{orderId.slice(0, 8)}
           </p>
-          <p className="text-xs font-semibold text-slate-900">{restaurantName}</p>
+          <p className="ed-serif text-sm font-black text-[#2A1E17] italic">{restaurantName}</p>
         </div>
         <span
-          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+          className={`ed-mono rounded-full border border-[#2A1E17] px-2.5 py-0.5 text-[11px] font-bold ${
             isCancelled
-              ? "bg-rose-50 text-rose-800"
+              ? "bg-[#DC2F24] text-white"
               : status === "DELIVERED"
-                ? "bg-teal-100 text-teal-900"
-                : "bg-teal-50 text-teal-800"
+                ? "bg-[#3FA688] text-[#10261F]"
+                : "bg-[#F9C623] text-[#2A1E17]"
           }`}
         >
           {status}
@@ -187,11 +187,11 @@ export function OrderTrackerCard({
             return (
               <li key={s.key} className="space-y-1">
                 <div
-                  className={`h-1.5 rounded-full transition-colors motion-reduce:transition-none ${
-                    reached ? "bg-teal-700" : "bg-slate-200"
+                  className={`h-2 rounded-full border border-[#2A1E17] transition-colors motion-reduce:transition-none ${
+                    reached ? "bg-[#3FA688]" : "bg-white"
                   }`}
                 />
-                <span className={reached ? "font-semibold text-teal-900" : "text-slate-500"}>
+                <span className={reached ? "font-bold text-[#2A1E17]" : "text-[#4E3B30]"}>
                   {s.label}
                 </span>
               </li>
@@ -200,9 +200,9 @@ export function OrderTrackerCard({
         </ol>
       )}
 
-      {cancelErr && <p className="mt-2 text-xs text-rose-700">{cancelErr}</p>}
+      {cancelErr && <p className="mt-2 text-xs font-bold text-[#B62219]">{cancelErr}</p>}
 
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+      <div className="ed-mono mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4E3B30]">
         <span>
           {liveMode === "sse"
             ? "Streaming live updates"
@@ -216,12 +216,12 @@ export function OrderTrackerCard({
               type="button"
               disabled={cancelling}
               onClick={() => void handleCancel()}
-              className="rounded border border-rose-300 px-2 py-0.5 font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+              className="rounded-full border border-[#2A1E17] bg-white px-2.5 py-0.5 font-bold text-[#B62219] hover:bg-[#DC2F24] hover:text-white disabled:opacity-50"
             >
               {cancelling ? "Cancelling..." : "Cancel order"}
             </button>
           )}
-          <Link href="/orders" className="font-semibold text-teal-700 hover:underline">
+          <Link href="/orders" className="font-bold text-[#B62219] hover:underline">
             All orders →
           </Link>
         </div>

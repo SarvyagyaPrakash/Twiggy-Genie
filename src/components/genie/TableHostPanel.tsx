@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { EditorialSelect } from "@/components/EditorialSelect";
 
 export interface HostTableData {
   table_id: string;
@@ -171,59 +172,51 @@ export function TableHostPanel({
       : sharePath;
 
   return (
-    <aside
-      aria-label="Group table"
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
-    >
-      <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-        <h2 className="text-sm font-semibold text-slate-900">Group Table Mode</h2>
+    <aside aria-label="Group table" className="ed-card p-4">
+      <div className="flex items-center justify-between border-b border-[#2A1E17]/15 pb-2.5">
+        <h2 className="ed-serif text-base font-black text-[#2A1E17] italic">Group Table Mode</h2>
         {table && (
-          <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
+          <span className="ed-mono rounded-full border border-[#2A1E17] bg-[#3FA688] px-2 py-0.5 text-[11px] font-bold text-[#10261F]">
             {table.members.length}/{table.max_members}
           </span>
         )}
       </div>
 
-      {error && <p className="mt-2 text-xs text-rose-700">{error}</p>}
+      {error && <p className="mt-2 text-xs font-bold text-[#B62219]">{error}</p>}
 
       {!table ? (
-        <div className="mt-2.5 space-y-2 text-xs text-slate-600">
+        <div className="mt-2.5 space-y-2 text-xs text-[#4E3B30]">
           <p>Invite up to 8 friends with a share link — no signup needed for guests.</p>
           {!hasCartRestaurant && restaurants.length > 0 && (
-            <select
-              aria-label="Select restaurant for group table"
+            <EditorialSelect
+              compact
+              ariaLabel="Select restaurant for group table"
               value={selectedRestId}
-              onChange={(e) => setSelectedRestId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-            >
-              {restaurants.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedRestId}
+              options={restaurants.map((r) => ({ value: r.id, label: r.name }))}
+            />
           )}
           <button
             type="button"
             disabled={busy || (!hasCartRestaurant && !selectedRestId)}
             onClick={() => void handleStartTable()}
-            className="w-full rounded-lg border border-teal-700 bg-white px-3 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+            className="w-full rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3 py-1.5 text-xs font-bold text-[#2A1E17] hover:bg-[#F9C623] disabled:opacity-50"
           >
             {busy ? "Starting..." : "Start a group table"}
           </button>
         </div>
       ) : (
         <div className="mt-2.5 space-y-2.5 text-xs">
-          <p className="font-medium text-teal-900">{table.restaurant?.name}</p>
+          <p className="ed-mono font-bold text-[#B62219]">{table.restaurant?.name}</p>
 
           {fullUrl && (
-            <div className="flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 p-2">
+            <div className="flex items-center gap-1.5 rounded-[10px] border border-[#2A1E17] bg-[#F9C623] p-2">
               <input
                 type="text"
                 readOnly
                 aria-label="Share link"
                 value={fullUrl}
-                className="min-w-0 flex-1 bg-transparent text-[11px] text-teal-950 focus:outline-none"
+                className="ed-mono min-w-0 flex-1 bg-transparent text-[11px] font-medium text-[#2A1E17] focus:outline-none"
               />
               <button
                 type="button"
@@ -232,7 +225,7 @@ export function TableHostPanel({
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}
-                className="shrink-0 rounded bg-teal-700 px-2 py-1 text-[11px] font-semibold text-white"
+                className="shrink-0 rounded-full border border-[#2A1E17] bg-[#2A1E17] px-2.5 py-1 text-[11px] font-bold text-[#FAF5E6]"
               >
                 {copied ? "Copied" : "Copy"}
               </button>
@@ -242,9 +235,9 @@ export function TableHostPanel({
           {table.conflicts.length > 0 && (
             <div
               role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-rose-900"
+              className="rounded-[10px] border border-[#2A1E17] bg-[#DC2F24] p-2 text-white"
             >
-              <p className="font-semibold">Safety conflict ({table.conflicts.length})</p>
+              <p className="font-bold">Safety conflict ({table.conflicts.length})</p>
               <ul className="mt-1 space-y-0.5 text-[11px]">
                 {table.conflicts.map((c) => (
                   <li key={c.cart_item_id}>
@@ -259,13 +252,13 @@ export function TableHostPanel({
             {table.members.map((m) => (
               <li
                 key={m.id}
-                className="flex items-center justify-between gap-2 rounded border border-slate-100 bg-slate-50 px-2 py-1.5"
+                className="flex items-center justify-between gap-2 rounded-[10px] border border-[#2A1E17] bg-[#FAF5E6] px-2.5 py-1.5"
               >
                 <div className="min-w-0">
-                  <p className="truncate font-medium text-slate-900">
+                  <p className="truncate font-bold text-[#2A1E17]">
                     {m.display_name} ({m.kind})
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="ed-mono text-[11px] text-[#4E3B30]">
                     {m.diet}
                     {m.allergens.length > 0 ? ` · no ${m.allergens.join(", ")}` : ""} ·{" "}
                     {m.item_count === 0
@@ -278,7 +271,7 @@ export function TableHostPanel({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleRemoveMember(m.id)}
-                    className="shrink-0 text-[11px] font-medium text-rose-700 hover:underline"
+                    className="shrink-0 text-[11px] font-bold text-[#B62219] hover:underline"
                   >
                     Remove
                   </button>
@@ -292,7 +285,7 @@ export function TableHostPanel({
               type="button"
               disabled={busy}
               onClick={() => void loadStatus()}
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+              className="flex-1 rounded-full border border-[#2A1E17] bg-[#FAF5E6] px-2.5 py-1 text-[11px] font-bold text-[#2A1E17] hover:bg-white"
             >
               Refresh
             </button>
@@ -300,7 +293,7 @@ export function TableHostPanel({
               type="button"
               disabled={busy}
               onClick={() => void handleCloseTable()}
-              className="flex-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50"
+              className="flex-1 rounded-full border border-[#2A1E17] bg-white px-2.5 py-1 text-[11px] font-bold text-[#B62219] hover:bg-[#DC2F24] hover:text-white"
             >
               Close table
             </button>

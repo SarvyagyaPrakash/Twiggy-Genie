@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EditorialSelect } from "@/components/EditorialSelect";
 
 interface QuickDishResult {
   restaurantName: string;
@@ -113,12 +114,9 @@ export function QuickOrderPanel({
   }
 
   return (
-    <section
-      aria-label="Quick Order fallback"
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
-    >
-      <h2 className="text-sm font-semibold text-slate-900">Quick Order (No LLM)</h2>
-      <p className="mt-1 text-xs text-slate-600">
+    <section aria-label="Quick Order fallback" className="ed-card p-4">
+      <h2 className="ed-serif text-base font-black text-[#2A1E17] italic">Quick Order (No LLM)</h2>
+      <p className="mt-1 text-xs text-[#4E3B30]">
         Uses the exact same safety rules directly without consuming AI quota.
       </p>
 
@@ -129,7 +127,7 @@ export function QuickOrderPanel({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Dish or cuisine"
           aria-label="Dish or cuisine"
-          className="col-span-2 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+          className="col-span-2 rounded-[10px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-2.5 py-1.5 text-xs text-[#2A1E17] focus:bg-white focus:outline-none"
         />
         <input
           type="number"
@@ -139,18 +137,19 @@ export function QuickOrderPanel({
           onChange={(e) => setMaxPrice(e.target.value)}
           placeholder="Max ₹"
           aria-label="Maximum price"
-          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+          className="rounded-[10px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-2.5 py-1.5 text-xs text-[#2A1E17] focus:bg-white focus:outline-none"
         />
-        <select
+        <EditorialSelect
+          compact
+          ariaLabel="Minimum spice level"
           value={minSpice}
-          onChange={(e) => setMinSpice(e.target.value)}
-          aria-label="Minimum spice level"
-          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
-        >
-          <option value="1">Any spice</option>
-          <option value="3">Medium+ (3+)</option>
-          <option value="4">Spicy (4+)</option>
-        </select>
+          onChange={setMinSpice}
+          options={[
+            { value: "1", label: "Any spice" },
+            { value: "3", label: "Medium+ (3+)" },
+            { value: "4", label: "Spicy (4+)" },
+          ]}
+        />
         <input
           type="number"
           min={1}
@@ -158,29 +157,29 @@ export function QuickOrderPanel({
           value={qty}
           onChange={(e) => setQty(e.target.value)}
           aria-label="Quantity"
-          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-teal-700 focus:outline-none"
+          className="rounded-[10px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-2.5 py-1.5 text-xs text-[#2A1E17] focus:bg-white focus:outline-none"
         />
         <button
           type="submit"
           disabled={loading}
-          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-3 py-1.5 text-xs font-bold text-[#FAF5E6] hover:bg-[#3C2B22] disabled:opacity-50"
         >
           {loading ? "Searching..." : "Find safe food"}
         </button>
       </form>
 
-      {msg && <p className="mt-2 text-xs text-slate-700">{msg}</p>}
+      {msg && <p className="mt-2 text-xs font-medium text-[#B62219]">{msg}</p>}
 
       {results.length > 0 && (
         <ul className="mt-3 space-y-2">
           {results.map((r) => (
             <li
               key={r.dishId}
-              className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 p-2 text-xs"
+              className="flex items-center justify-between gap-2 rounded-[10px] border border-[#2A1E17] bg-[#FAF5E6] p-2 text-xs"
             >
               <div className="min-w-0">
-                <p className="truncate font-medium text-slate-900">{r.dishName}</p>
-                <p className="truncate text-[11px] text-slate-600">
+                <p className="truncate font-bold text-[#2A1E17]">{r.dishName}</p>
+                <p className="ed-mono truncate text-[11px] text-[#4E3B30]">
                   {r.restaurantName} · ₹{r.price} · {r.etaMinutes}m
                 </p>
               </div>
@@ -188,7 +187,7 @@ export function QuickOrderPanel({
                 type="button"
                 disabled={loading}
                 onClick={() => handleQuickAdd(r.dishId)}
-                className="shrink-0 rounded bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                className="shrink-0 rounded-full border border-[#2A1E17] bg-[#F9C623] px-2.5 py-1 text-[11px] font-bold text-[#2A1E17] hover:bg-[#fbd14b] disabled:opacity-50"
               >
                 Add & preview
               </button>

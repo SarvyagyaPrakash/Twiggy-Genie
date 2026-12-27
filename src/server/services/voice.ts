@@ -1,4 +1,5 @@
 import { and, eq, gt, sql } from "drizzle-orm";
+import { detectSpeechLanguage, type SpeechLang } from "@/lib/voice";
 import { AppError } from "@/server/contracts/errors";
 import { getDb } from "@/server/db/client";
 import { users, voiceRateEvents } from "@/server/db/schema";
@@ -14,7 +15,7 @@ export const VOICE_GUEST_MAX_PER_WINDOW = 10;
 export const VOICE_USER_MAX_PER_WINDOW = 20;
 
 export const VOICE_WHISPER_PROMPT =
-  "haan kar do, nahi rehne do, spicy veg biryani, paneer tikka, masala dosa, dal makhani, gulab jamun, under 300, 300 ke andar, no peanuts";
+  "Order spicy veg biryani, paneer tikka, masala dosa, dal makhani, gulab jamun, under 300, no peanuts, haan kar do, nahi rehne do, 300 ke andar";
 
 export const ALLOWED_VOICE_MIME_TYPES = new Set([
   "audio/webm",
@@ -404,6 +405,7 @@ export interface WhisperTranscribeInput {
 export interface WhisperTranscribeResponse {
   transcript: string;
   language: "en" | "hi";
+  detected_lang: SpeechLang;
   provider: "groq-whisper" | "mock-whisper";
   model: string;
   transliterated: boolean;
@@ -414,13 +416,14 @@ export interface WhisperDeps {
     audioBytes: Uint8Array;
     mimeType: string;
     fileName: string;
-    language: "en" | "hi";
+    language: "en" | "hi" | "auto";
     prompt: string;
-  }) => Promise<{ text: string; duration?: number }>;
+  }) => Promise<{ text: string; duration?: number; language?: string }>;
 }
 
-export function normalizeWhisperLanguage(hint?: string): "en" | "hi" {
+export function normalizeWhisperLanguage(hint?: string): "en" | "hi" | "auto" {
   const clean = (hint ?? "").trim().toLowerCase();
+  if (!clean || clean === "auto") return "auto";
   return clean === "hi" || clean.startsWith("hi-") ? "hi" : "en";
 }
 
@@ -453,12 +456,14 @@ export async function transcribeAudioWithGroq(
     throw new AppError(400, "AUDIO_TOO_LONG", "Audio clip must be 20 seconds or shorter.");
   }
 
-  const language = normalizeWhisperLanguage(input.languageHint);
+  const languageHintMode = normalizeWhisperLanguage(input.languageHint);
   const ext = MIME_TO_EXT[baseMime] ?? "webm";
   const fileName = `voice.${ext}`;
 
   let rawText = "";
   let upstreamDuration: number | undefined;
+  let upstreamLanguage: string | undefined =
+    languageHintMode === "auto" ? undefined : languageHintMode;
   let provider: "groq-whisper" | "mock-whisper" = "groq-whisper";
 
   if (deps?.transcriber) {
@@ -466,14 +471,16 @@ export async function transcribeAudioWithGroq(
       audioBytes: input.audioBytes,
       mimeType: baseMime,
       fileName,
-      language,
+      language: languageHintMode,
       prompt: VOICE_WHISPER_PROMPT,
     });
     rawText = res.text;
     upstreamDuration = res.duration;
+    if (res.language) upstreamLanguage = res.language;
   } else if (isMockLlmEnabled()) {
     provider = "mock-whisper";
-    rawText = language === "hi" ? "मुझे spicy veg biryani चाहिए 300 के अंदर" : "spicy veg under 300";
+    rawText =
+      languageHintMode === "hi" ? "मुझे spicy veg biryani चाहिए 300 के अंदर" : "spicy veg under 300";
     upstreamDuration = 3;
   } else {
     const apiKey = process.env.GROQ_API_KEY?.trim();
@@ -490,7 +497,9 @@ export async function transcribeAudioWithGroq(
     copy.set(input.audioBytes);
     form.append("file", new File([copy], fileName, { type: baseMime }));
     form.append("model", GROQ_WHISPER_MODEL);
-    form.append("language", language);
+    if (languageHintMode !== "auto") {
+      form.append("language", languageHintMode);
+    }
     form.append("prompt", VOICE_WHISPER_PROMPT);
     form.append("response_format", "verbose_json");
     form.append("temperature", "0");
@@ -529,9 +538,14 @@ export async function transcribeAudioWithGroq(
       );
     }
 
-    const payload = (await upstreamRes.json()) as { text?: unknown; duration?: unknown };
+    const payload = (await upstreamRes.json()) as {
+      text?: unknown;
+      duration?: unknown;
+      language?: unknown;
+    };
     rawText = typeof payload.text === "string" ? payload.text : "";
     upstreamDuration = typeof payload.duration === "number" ? payload.duration : undefined;
+    upstreamLanguage = typeof payload.language === "string" ? payload.language : upstreamLanguage;
   }
 
   if (typeof upstreamDuration === "number" && upstreamDuration > MAX_VOICE_SECONDS + 0.5) {
@@ -547,9 +561,15 @@ export async function transcribeAudioWithGroq(
     );
   }
 
+  const detectedLang = detectSpeechLanguage(
+    normalized.transliterated ? rawText : normalized.text,
+    upstreamLanguage
+  );
+
   return {
     transcript: normalized.text,
-    language,
+    language: detectedLang === "hi-IN" ? "hi" : "en",
+    detected_lang: detectedLang,
     provider,
     model: GROQ_WHISPER_MODEL,
     transliterated: normalized.transliterated,

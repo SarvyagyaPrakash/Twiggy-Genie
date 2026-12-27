@@ -11,10 +11,10 @@ import { TableHostPanel } from "@/components/genie/TableHostPanel";
 import { ToolTraceList, type TraceItem } from "@/components/genie/ToolTraceList";
 import { VoiceBar } from "@/components/genie/VoiceBar";
 import {
+  detectSpeechLanguage,
   detectSpeechSupport,
   pickPreferredVoice,
   summarizeReplyForSpeech,
-  type SpeechLang,
 } from "@/lib/voice";
 
 interface ProfileSummary {
@@ -62,8 +62,10 @@ export default function GeniePage() {
   const [sending, setSending] = useState(false);
   const [liveTrace, setLiveTrace] = useState<TraceItem[]>([]);
   const [liveText, setLiveText] = useState("");
-  const [confirming, setConfirming] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [confirmedOrders, setConfirmedOrders] = useState<Record<string, string>>({});
+  const [previewErrors, setPreviewErrors] = useState<Record<string, string>>({});
+  const [editingPreview, setEditingPreview] = useState(false);
   const [cartBusy, setCartBusy] = useState(false);
   const [quotaExhausted, setQuotaExhausted] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -73,10 +75,10 @@ export default function GeniePage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [quickPreview, setQuickPreview] = useState<PreviewCardData | null>(null);
-  const [voiceLang, setVoiceLang] = useState<SpeechLang>("en-IN");
   const [speakReplies, setSpeakReplies] = useState(false);
   const [suggestions, setSuggestions] = useState<SuggestionChip[]>([]);
   const cancelVoiceAutoSendRef = useRef<(() => void) | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
   const msgIdRef = useRef(0);
   const nextId = (prefix: string) => {
     msgIdRef.current += 1;
@@ -173,7 +175,12 @@ export default function GeniePage() {
   async function sendMessage(textToSend: string) {
     const trimmed = textToSend.trim();
     if (!trimmed || sending) return;
+    const replyLangForTurn = detectSpeechLanguage(trimmed);
     setErrorBanner(null);
+    setEditingPreview(false);
+    if (quickPreview && confirmedOrders[quickPreview.confirmation_id]) {
+      setQuickPreview(null);
+    }
     setSending(true);
     setLiveTrace([]);
     setLiveText("");
@@ -269,8 +276,8 @@ export default function GeniePage() {
           if (shortReply) {
             window.speechSynthesis.cancel();
             const utter = new SpeechSynthesisUtterance(shortReply);
-            utter.lang = voiceLang;
-            const picked = pickPreferredVoice(window.speechSynthesis.getVoices(), voiceLang);
+            utter.lang = replyLangForTurn;
+            const picked = pickPreferredVoice(window.speechSynthesis.getVoices(), replyLangForTurn);
             if (picked) utter.voice = picked;
             window.speechSynthesis.speak(utter);
           }
@@ -285,11 +292,32 @@ export default function GeniePage() {
     }
   }
 
-  async function handleConfirmOrder(confirmationId: string) {
-    setConfirming(true);
+  function focusComposerForEdit(prefill = "") {
+    setEditingPreview(true);
+    if (prefill) {
+      setInput(prefill);
+    }
+    requestAnimationFrame(() => {
+      const el = chatInputRef.current;
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      el.focus();
+      const len = el.value.length;
+      el.setSelectionRange(len, len);
+    });
+  }
+
+  async function handleConfirmOrder(confirmationId: string, fromQuickPreview = false) {
+    setConfirmingId(confirmationId);
     setErrorBanner(null);
+    setPreviewErrors((prev) => {
+      if (!(confirmationId in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[confirmationId];
+      return copy;
+    });
     try {
-      if (activeConvId && !quickPreview) {
+      if (activeConvId && !fromQuickPreview) {
         const res = await fetch("/api/genie/confirm", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -308,11 +336,14 @@ export default function GeniePage() {
           error?: { message?: string };
         };
         if (!res.ok || !json.data) {
-          setErrorBanner(json.error?.message ?? "Could not confirm order.");
+          const errMsg = json.error?.message ?? "Could not confirm order.";
+          setPreviewErrors((prev) => ({ ...prev, [confirmationId]: errMsg }));
+          setErrorBanner(errMsg);
           return;
         }
         const ord = json.data.order;
         setConfirmedOrders((prev) => ({ ...prev, [confirmationId]: ord.id }));
+        setEditingPreview(false);
         setMessages((prev) => [
           ...prev,
           {
@@ -346,10 +377,13 @@ export default function GeniePage() {
           error?: { message?: string };
         };
         if (!res.ok || !json.data) {
-          setErrorBanner(json.error?.message ?? "Could not place order.");
+          const errMsg = json.error?.message ?? "Could not place order.";
+          setPreviewErrors((prev) => ({ ...prev, [confirmationId]: errMsg }));
+          setErrorBanner(errMsg);
           return;
         }
         setConfirmedOrders((prev) => ({ ...prev, [confirmationId]: json.data!.id }));
+        setEditingPreview(false);
         setMessages((prev) => [
           ...prev,
           {
@@ -363,14 +397,17 @@ export default function GeniePage() {
               total: json.data!.total,
               eta_minutes: json.data!.eta_minutes,
             },
+            quickReplies: ["Track my order"],
           },
         ]);
       }
       await refreshCart();
     } catch {
-      setErrorBanner("Network error placing order.");
+      const errMsg = "Network error placing order.";
+      setPreviewErrors((prev) => ({ ...prev, [confirmationId]: errMsg }));
+      setErrorBanner(errMsg);
     } finally {
-      setConfirming(false);
+      setConfirmingId(null);
     }
   }
 
@@ -446,9 +483,9 @@ export default function GeniePage() {
 
   if (loadingAuth) {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="ed-shell min-h-screen">
         <AppHeader />
-        <main className="mx-auto max-w-5xl px-4 py-10 text-sm text-slate-600">
+        <main className="mx-auto max-w-5xl px-4 py-10 text-sm font-medium text-[#4E3B30]">
           Loading Genie workspace...
         </main>
       </div>
@@ -457,31 +494,46 @@ export default function GeniePage() {
 
   if (!profile) {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="ed-shell min-h-screen">
         <AppHeader />
-        <main className="mx-auto max-w-lg px-4 py-12">
-          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h1 className="text-xl font-bold text-slate-900">Sign in to order with Genie</h1>
-            <p className="mt-2 text-sm text-slate-600">
+        <div
+          className="ed-drip-divider"
+          style={
+            {
+              "--drip-top": "#F9C623",
+              "--drip-bottom": "#FAF5E6",
+            } as React.CSSProperties
+          }
+          aria-hidden="true"
+        />
+        <main className="ed-enter mx-auto max-w-lg px-4 py-12">
+          <div className="ed-card p-6 sm:p-8">
+            <p className="ed-mono text-[11px] font-bold tracking-[0.12em] text-[#B62219] uppercase">
+              SAFETABLE GENIE CHAT
+            </p>
+            <h1 className="ed-serif mt-2 text-3xl font-black text-[#2A1E17] italic">
+              Sign in to order with Genie
+            </h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#4E3B30]">
               Genie enforces your city, diet, and allergen rules on every dish. Start a 20-second
               guest session or log in to continue.
             </p>
-            <div className="mt-5 flex flex-wrap gap-3">
+            <div className="mt-6 flex flex-wrap gap-3">
               <Link
                 href="/try"
-                className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                className="inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-5 text-sm font-semibold text-[#FAF5E6] shadow-[3px_3px_0_#2A1E17] transition hover:-translate-y-0.5 hover:bg-[#3C2B22]"
               >
                 Try as guest
               </Link>
               <Link
                 href="/login"
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-5 text-sm font-semibold text-[#2A1E17] transition hover:bg-white"
               >
                 Log in
               </Link>
               <Link
                 href="/signup"
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#F9C623] px-5 text-sm font-semibold text-[#2A1E17] transition hover:bg-[#fbd14b]"
               >
                 Sign up
               </Link>
@@ -495,25 +547,25 @@ export default function GeniePage() {
   const lastAssistantIdx = messages.map((m) => m.role).lastIndexOf("assistant");
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="ed-shell flex min-h-screen flex-col">
       <AppHeader />
       <h1 className="sr-only">Twiggy Genie Chat</h1>
 
       {/* Enforced profile summary bar */}
-      <div className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+      <div className="border-b-[1.5px] border-[#2A1E17] bg-[#FAF5E6]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-semibold text-slate-700">Enforced profile:</span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-800">
+            <span className="ed-mono font-bold text-[#2A1E17] uppercase">Enforced profile:</span>
+            <span className="ed-mono rounded-full border border-[#2A1E17] bg-[#F9C623] px-2.5 py-0.5 font-bold text-[#2A1E17]">
               City: {profile.city}
             </span>
-            <span className="rounded-full bg-teal-50 px-2.5 py-0.5 font-medium text-teal-900 capitalize">
+            <span className="ed-mono rounded-full border border-[#2A1E17] bg-[#3FA688] px-2.5 py-0.5 font-bold text-[#10261F] capitalize">
               Diet: {profile.diet}
             </span>
-            <span className="rounded-full bg-rose-50 px-2.5 py-0.5 font-medium text-rose-900">
+            <span className="ed-mono rounded-full border border-[#2A1E17] bg-[#DC2F24] px-2.5 py-0.5 font-bold text-white">
               Allergens: {profile.allergens.length > 0 ? profile.allergens.join(", ") : "none"}
             </span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-800">
+            <span className="ed-mono rounded-full border border-[#2A1E17] bg-white px-2.5 py-0.5 font-bold text-[#2A1E17]">
               Budget: {profile.default_budget !== null ? `₹${profile.default_budget}` : "none"}
             </span>
           </div>
@@ -521,14 +573,14 @@ export default function GeniePage() {
             <button
               type="button"
               onClick={() => setMobileConvsOpen((v) => !v)}
-              className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700"
+              className="rounded-full border-[1.5px] border-[#2A1E17] bg-white px-3 py-1 text-xs font-bold text-[#2A1E17]"
             >
               Chats
             </button>
             <button
               type="button"
               onClick={() => setMobileCartOpen((v) => !v)}
-              className="rounded bg-teal-700 px-2.5 py-1 text-xs font-medium text-white"
+              className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-3 py-1 text-xs font-bold text-[#FAF5E6]"
             >
               Cart ({cart?.items.length ?? 0})
             </button>
@@ -539,7 +591,7 @@ export default function GeniePage() {
       {quotaExhausted && (
         <div
           role="status"
-          className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs font-medium text-amber-900"
+          className="border-b-[1.5px] border-[#2A1E17] bg-[#F9C623] px-4 py-2.5 text-center text-xs font-bold text-[#2A1E17]"
         >
           Genie is resting. You can still order with Quick Order below.
         </div>
@@ -548,19 +600,19 @@ export default function GeniePage() {
       {errorBanner && (
         <div
           role="alert"
-          className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-center text-xs font-medium text-rose-900"
+          className="border-b-[1.5px] border-[#2A1E17] bg-[#DC2F24] px-4 py-2 text-center text-xs font-bold text-white"
         >
           {errorBanner}
         </div>
       )}
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-4 px-4 py-4 sm:px-6 lg:grid-cols-12">
+      <div className="mx-auto grid w-full max-w-7xl flex-1 gap-4 px-4 py-5 sm:px-6 lg:grid-cols-12">
         {/* Conversation list sidebar */}
         <aside
           aria-label="Conversations"
           className={`${mobileConvsOpen ? "block" : "hidden"} space-y-3 lg:col-span-3 lg:block`}
         >
-          <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
+          <div className="ed-card p-3.5">
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -570,13 +622,13 @@ export default function GeniePage() {
                   setQuickPreview(null);
                   setErrorBanner(null);
                 }}
-                className="flex-1 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800"
+                className="flex-1 rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-3 py-1.5 text-xs font-bold text-[#FAF5E6] transition hover:bg-[#3C2B22]"
               >
                 + New chat
               </button>
               <Link
                 href="/orders"
-                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3 py-1.5 text-xs font-bold text-[#2A1E17] hover:bg-white"
               >
                 Orders
               </Link>
@@ -584,15 +636,15 @@ export default function GeniePage() {
 
             <ul className="mt-3 space-y-1.5">
               {conversations.length === 0 ? (
-                <li className="px-1 py-2 text-xs text-slate-500">No conversations yet.</li>
+                <li className="px-1 py-2 text-xs text-[#4E3B30]">No conversations yet.</li>
               ) : (
                 conversations.map((c) => (
                   <li
                     key={c.id}
-                    className={`rounded-lg border p-2 text-xs ${
+                    className={`rounded-[10px] border p-2 text-xs ${
                       activeConvId === c.id
-                        ? "border-teal-300 bg-teal-50/60"
-                        : "border-transparent hover:bg-slate-50"
+                        ? "border-[#2A1E17] bg-[#F9C623]"
+                        : "border-transparent hover:bg-[#FAF5E6]"
                     }`}
                   >
                     {editingId === c.id ? (
@@ -602,12 +654,12 @@ export default function GeniePage() {
                           value={editingTitle}
                           onChange={(e) => setEditingTitle(e.target.value)}
                           aria-label="Conversation title"
-                          className="min-w-0 flex-1 rounded border border-slate-300 px-1.5 py-0.5 text-xs"
+                          className="min-w-0 flex-1 rounded border border-[#2A1E17] bg-white px-1.5 py-0.5 text-xs"
                         />
                         <button
                           type="button"
                           onClick={() => handleRenameSave(c.id)}
-                          className="rounded bg-teal-700 px-2 py-0.5 text-white"
+                          className="rounded-full bg-[#2A1E17] px-2.5 py-0.5 text-[#FAF5E6]"
                         >
                           Save
                         </button>
@@ -620,7 +672,7 @@ export default function GeniePage() {
                             setMobileConvsOpen(false);
                             void openConversation(c.id);
                           }}
-                          className="min-w-0 flex-1 truncate text-left font-medium text-slate-800"
+                          className="min-w-0 flex-1 truncate text-left font-bold text-[#2A1E17]"
                         >
                           {c.title}
                         </button>
@@ -631,7 +683,7 @@ export default function GeniePage() {
                             setEditingId(c.id);
                             setEditingTitle(c.title);
                           }}
-                          className="px-1 text-[11px] text-slate-500 hover:text-slate-900"
+                          className="px-1 text-[11px] font-medium text-[#4E3B30] hover:text-[#2A1E17]"
                         >
                           Rename
                         </button>
@@ -639,7 +691,7 @@ export default function GeniePage() {
                           type="button"
                           aria-label={`Delete ${c.title}`}
                           onClick={() => void handleDeleteConv(c.id)}
-                          className="px-1 text-[11px] text-rose-700 hover:underline"
+                          className="px-1 text-[11px] font-bold text-[#B62219] hover:underline"
                         >
                           Del
                         </button>
@@ -654,7 +706,7 @@ export default function GeniePage() {
           <button
             type="button"
             onClick={() => setShowQuickOrder((v) => !v)}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:border-teal-700 hover:text-teal-700"
+            className="w-full rounded-full border-[1.5px] border-[#2A1E17] bg-[#F9C623] px-3 py-2 text-xs font-bold text-[#2A1E17] shadow-[2px_2px_0_#2A1E17] transition hover:-translate-y-0.5"
           >
             {showQuickOrder ? "Hide Quick Order" : "Open Quick Order (No LLM)"}
           </button>
@@ -670,17 +722,17 @@ export default function GeniePage() {
         {/* Main chat column */}
         <section
           aria-label="Genie chat"
-          className="flex min-h-[70vh] flex-col rounded-xl border border-slate-200 bg-white shadow-xs lg:col-span-6"
+          className="ed-card flex min-h-[70vh] flex-col overflow-hidden lg:col-span-6"
         >
           <div className="flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
             {messages.length === 0 && !sending && (
-              <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
-                <p className="font-semibold text-slate-900">Ask Genie what you want to eat</p>
-                <p className="mt-1 text-xs text-slate-600">
+              <div className="rounded-[14px] border-[1.5px] border-[#2A1E17] bg-[#F9C623] p-5 text-sm text-[#2A1E17]">
+                <p className="ed-serif text-xl font-black italic">Ask Genie what you want to eat</p>
+                <p className="mt-1 text-xs font-medium text-[#4E3B30]">
                   Every search and cart addition checks your {profile.diet} diet and allergies in
                   server code, then previews the order for your confirmation.
                 </p>
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-3.5 flex flex-wrap gap-2">
                   {[
                     "Spicy veg under ₹300 in 30 minutes",
                     "Light lunch for today",
@@ -690,7 +742,7 @@ export default function GeniePage() {
                       key={sample}
                       type="button"
                       onClick={() => void sendMessage(sample)}
-                      className="rounded-full border border-teal-200 bg-white px-3 py-1 text-xs font-medium text-teal-800 hover:bg-teal-50"
+                      className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-1.5 text-xs font-bold text-[#2A1E17] transition hover:bg-white"
                     >
                       {sample}
                     </button>
@@ -705,10 +757,10 @@ export default function GeniePage() {
                 className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
               >
                 <div
-                  className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap ${
+                  className={`max-w-[90%] rounded-[14px] border-[1.5px] border-[#2A1E17] px-4 py-2.5 text-sm whitespace-pre-wrap ${
                     m.role === "user"
-                      ? "bg-teal-700 text-white"
-                      : "border border-slate-200 bg-slate-50 text-slate-900"
+                      ? "bg-[#2A1E17] font-medium text-[#FAF5E6]"
+                      : "bg-[#FAF5E6] text-[#2A1E17]"
                   }`}
                 >
                   {m.text}
@@ -720,17 +772,40 @@ export default function GeniePage() {
                   </div>
                 )}
 
-                {m.role === "assistant" && m.previewData && (
-                  <div className="w-full max-w-[95%]">
-                    <PreviewCard
-                      preview={m.previewData}
-                      confirming={confirming}
-                      confirmedOrderId={confirmedOrders[m.previewData.confirmation_id] ?? null}
-                      onConfirm={(cid) => void handleConfirmOrder(cid)}
-                      onChangeSomething={() => setInput("Change the dish or quantity: ")}
-                    />
-                  </div>
-                )}
+                {m.role === "assistant" &&
+                  m.previewData &&
+                  (() => {
+                    const cid = m.previewData.confirmation_id;
+                    let resolvedOrderId = confirmedOrders[cid] ?? null;
+                    let superseded = false;
+                    if (!resolvedOrderId) {
+                      for (let j = idx + 1; j < messages.length; j += 1) {
+                        const later = messages[j];
+                        if (later.orderData?.order_id) {
+                          // Only bind an order placed directly from that preview (no new preview in between).
+                          resolvedOrderId = later.orderData.order_id;
+                          break;
+                        }
+                        if (later.previewData) {
+                          superseded = true;
+                          break;
+                        }
+                      }
+                    }
+                    return (
+                      <div className="w-full max-w-[95%]">
+                        <PreviewCard
+                          preview={m.previewData}
+                          confirming={confirmingId === cid}
+                          confirmedOrderId={resolvedOrderId}
+                          superseded={superseded}
+                          error={previewErrors[cid] ?? null}
+                          onConfirm={(targetCid) => void handleConfirmOrder(targetCid, false)}
+                          onChangeSomething={() => focusComposerForEdit()}
+                        />
+                      </div>
+                    );
+                  })()}
 
                 {m.role === "assistant" && m.orderData?.order_id && (
                   <div className="w-full max-w-[95%]">
@@ -765,7 +840,7 @@ export default function GeniePage() {
                           type="button"
                           disabled={sending}
                           onClick={() => void sendMessage(qr)}
-                          className="rounded-full border border-teal-300 bg-white px-3 py-1 text-xs font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-50"
+                          className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#F9C623] px-3.5 py-1 text-xs font-bold text-[#2A1E17] transition hover:bg-[#fbd14b] disabled:opacity-50"
                         >
                           {qr}
                         </button>
@@ -778,18 +853,22 @@ export default function GeniePage() {
             {quickPreview && (
               <PreviewCard
                 preview={quickPreview}
-                confirming={confirming}
+                confirming={confirmingId === quickPreview.confirmation_id}
                 confirmedOrderId={confirmedOrders[quickPreview.confirmation_id] ?? null}
-                onConfirm={(cid) => void handleConfirmOrder(cid)}
-                onChangeSomething={() => setQuickPreview(null)}
+                error={previewErrors[quickPreview.confirmation_id] ?? null}
+                onConfirm={(cid) => void handleConfirmOrder(cid, true)}
+                onChangeSomething={() => {
+                  setQuickPreview(null);
+                  focusComposerForEdit();
+                }}
               />
             )}
 
             {sending && (
-              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-                <p className="font-medium text-teal-800">Genie is working...</p>
+              <div className="space-y-2 rounded-[14px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] p-3.5 text-xs text-[#2A1E17]">
+                <p className="ed-mono font-bold text-[#B62219]">Genie is working...</p>
                 {liveTrace.length > 0 && <ToolTraceList trace={liveTrace} />}
-                {liveText && <p className="text-sm text-slate-900">{liveText}</p>}
+                {liveText && <p className="text-sm text-[#2A1E17]">{liveText}</p>}
               </div>
             )}
           </div>
@@ -797,9 +876,11 @@ export default function GeniePage() {
           {suggestions.length > 0 && (
             <div
               aria-label="Safe picks for right now"
-              className="border-t border-slate-200 bg-slate-50/40 px-3 py-2"
+              className="border-t-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3 py-2.5"
             >
-              <p className="mb-1 text-[11px] font-medium text-slate-600">Picked for right now</p>
+              <p className="ed-mono mb-1.5 text-[10px] font-bold tracking-wider text-[#B62219] uppercase">
+                Picked for right now
+              </p>
               <div className="flex flex-wrap gap-1.5">
                 {suggestions.map((s) => (
                   <button
@@ -807,11 +888,11 @@ export default function GeniePage() {
                     type="button"
                     disabled={sending}
                     onClick={() => void sendMessage(s.prompt)}
-                    className="rounded-full border border-teal-200 bg-white px-2.5 py-1 text-left text-[11px] text-slate-800 hover:border-teal-600 hover:bg-teal-50 disabled:opacity-50"
+                    className="rounded-full border border-[#2A1E17] bg-white px-3 py-1 text-left text-[11px] text-[#2A1E17] transition hover:bg-[#F9C623] disabled:opacity-50"
                   >
-                    <span className="font-semibold text-teal-900">{s.dish_name}</span>
-                    <span className="text-slate-500"> · ₹{s.price}</span>
-                    <span className="text-slate-500"> — {s.reason}</span>
+                    <span className="font-bold">{s.dish_name}</span>
+                    <span className="ed-mono text-[#4E3B30]"> · ₹{s.price}</span>
+                    <span className="text-[#4E3B30]"> — {s.reason}</span>
                   </button>
                 ))}
               </div>
@@ -819,8 +900,6 @@ export default function GeniePage() {
           )}
 
           <VoiceBar
-            lang={voiceLang}
-            onChangeLang={setVoiceLang}
             speakReplies={speakReplies}
             onToggleSpeakReplies={() => {
               const next = !speakReplies;
@@ -837,15 +916,46 @@ export default function GeniePage() {
             }}
           />
 
+          {editingPreview && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-2 border-t-[1.5px] border-[#2A1E17] bg-[#F9C623] px-3 py-2 text-xs text-[#2A1E17]"
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="ed-mono font-bold uppercase">What would you like to change?</span>
+                {["Make it 2", "Show another dish", "Clear cart"].map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => void sendMessage(opt)}
+                    className="rounded-full border border-[#2A1E17] bg-[#FAF5E6] px-2.5 py-0.5 text-[11px] font-bold text-[#2A1E17] transition hover:bg-white disabled:opacity-50"
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss change helper"
+                onClick={() => setEditingPreview(false)}
+                className="rounded-full border border-[#2A1E17] bg-white px-2 py-0.5 text-[11px] font-bold text-[#2A1E17] hover:bg-[#FAF5E6]"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
               cancelVoiceAutoSendRef.current?.();
               void sendMessage(input);
             }}
-            className="flex gap-2 border-t border-slate-200 p-3"
+            className="flex gap-2 border-t-[1.5px] border-[#2A1E17] bg-white p-3"
           >
             <input
+              ref={chatInputRef}
               type="text"
               value={input}
               onChange={(e) => {
@@ -853,14 +963,18 @@ export default function GeniePage() {
                 setInput(e.target.value);
               }}
               maxLength={2000}
-              placeholder="Ask in English or Hinglish (e.g. spicy veg under ₹300), or 'yes' to confirm..."
+              placeholder={
+                editingPreview
+                  ? "Type what to change (e.g. 'make it 2', 'swap to dosa', 'clear cart')..."
+                  : "Ask in English or Hinglish (e.g. spicy veg under ₹300), or 'yes' to confirm..."
+              }
               aria-label="Message to Genie"
-              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+              className="min-w-0 flex-1 rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-4 py-2 text-sm text-[#2A1E17] focus:bg-white focus:outline-none"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+              className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-5 py-2 text-sm font-bold text-[#FAF5E6] transition hover:bg-[#3C2B22] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
             >
               Send
             </button>
@@ -884,13 +998,13 @@ export default function GeniePage() {
         </div>
       </div>
 
-      <footer className="border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-500">
+      <footer className="ed-mono border-t-[1.5px] border-[#2A1E17] bg-[#F9C623] px-4 py-2.5 text-center text-[11px] font-medium text-[#2A1E17]">
         SafeTable server-enforced ordering ·{" "}
         <a
           href="https://open-meteo.com/"
           target="_blank"
           rel="noreferrer"
-          className="underline hover:text-slate-800"
+          className="font-bold underline"
         >
           Weather data by Open-Meteo.com
         </a>

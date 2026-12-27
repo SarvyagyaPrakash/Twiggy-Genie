@@ -8,6 +8,7 @@ import {
 } from "@/server/genie/agent";
 import {
   checkDeterministicPreReply,
+  detectTrackOrderIntent,
   extractMaxBudgetCap,
   extractTurnLimits,
   isAffirmationWithEdit,
@@ -178,6 +179,27 @@ function makeFakeMcpTools(overrides?: {
           ],
         };
       },
+    }),
+    track_order: tool({
+      description: "Track order",
+      inputSchema: z.object({ order_id: z.string().optional() }),
+      execute: async () => ({
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              order_id: "09024389-b2a0-494b-83ad-df72393dc248",
+              restaurant_id: "R017",
+              restaurant_name: "Masala Kitchen 17",
+              status: "ACCEPTED",
+              eta_minutes: 18,
+              eta_left_minutes: 16,
+              placed_at: new Date().toISOString(),
+              events: [{ status: "PLACED", at: new Date().toISOString() }],
+            }),
+          },
+        ],
+      }),
     }),
   };
 }
@@ -757,5 +779,62 @@ describe("unit: Genie fast paths, guards, and malicious-model suite", () => {
       maxEta: 30,
       perDishMaxPrice: null,
     });
+  });
+
+  it("quick-reply 'Yes, place order' places the pending preview cleanly via fast-path", async () => {
+    expect(isPlainAffirmative("Yes, place order")).toBe(true);
+    expect(isPlainAffirmative("place order")).toBe(true);
+    expect(isPlainAffirmative("confirm order")).toBe(true);
+
+    const onPlace = vi.fn();
+    const state = emptyConversationState("conv-place-qr");
+    state.pendingConfirmationId = "conf-qr-1";
+
+    const res = await runGenieTurn(
+      {
+        profile: SAMPLE_PROFILE,
+        conversationId: "conv-place-qr",
+        message: "Yes, place order",
+        cartItemCount: 1,
+        state,
+        mcpUrl: "http://127.0.0.1/mcp",
+      },
+      {
+        model: createScriptedMockModel([() => mockTextResult("should not reach model")]),
+        mcpTools: makeFakeMcpTools({ onPlace }),
+        skipDbLog: true,
+      }
+    );
+
+    expect(onPlace).toHaveBeenCalledWith({ confirmation_id: "conf-qr-1" });
+    expect(res.orderData?.order_id).toBe("ord-123");
+    expect(res.state.pendingConfirmationId).toBeNull();
+    expect(res.usage.model).toBe("fast-path-confirm");
+  });
+
+  it("'Track my order' on empty cart routes to live order tracking instead of meal suggestions", async () => {
+    expect(checkDeterministicPreReply("Track my order", 0, false)).toBeNull();
+    expect(detectTrackOrderIntent("Track my order")).toEqual({ isTrack: true });
+    expect(detectTrackOrderIntent("where is my order?")).toEqual({ isTrack: true });
+
+    const res = await runGenieTurn(
+      {
+        profile: SAMPLE_PROFILE,
+        conversationId: "conv-track-qr",
+        message: "Track my order",
+        cartItemCount: 0,
+        mcpUrl: "http://127.0.0.1/mcp",
+      },
+      {
+        model: createScriptedMockModel([() => mockTextResult("should not reach model")]),
+        mcpTools: makeFakeMcpTools(),
+        skipDbLog: true,
+      }
+    );
+
+    expect(res.toolTrace.map((t) => t.tool)).toEqual(["track_order"]);
+    expect(res.orderData?.order_id).toBe("09024389-b2a0-494b-83ad-df72393dc248");
+    expect(res.reply).toContain("Masala Kitchen 17");
+    expect(res.reply).toContain("ACCEPTED");
   });
 });

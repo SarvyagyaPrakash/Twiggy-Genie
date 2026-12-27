@@ -37,17 +37,32 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="ed-shell min-h-screen">
       <AppHeader />
-      <main className="mx-auto max-w-md px-6 py-12">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h1 className="text-2xl font-bold text-slate-900">Log in</h1>
-          <p className="mt-1 text-sm text-slate-600">Sign in to manage your profile and orders.</p>
+      <div
+        className="ed-drip-divider"
+        style={
+          {
+            "--drip-top": "#F9C623",
+            "--drip-bottom": "#FAF5E6",
+          } as React.CSSProperties
+        }
+        aria-hidden="true"
+      />
+      <main className="ed-enter mx-auto max-w-md px-4 py-10 sm:px-6 sm:py-12">
+        <div className="ed-card p-6 sm:p-8">
+          <p className="ed-mono text-[11px] font-bold tracking-[0.12em] text-[#B62219] uppercase">
+            SAFETABLE ACCOUNT
+          </p>
+          <h1 className="ed-serif mt-2 text-3xl font-black text-[#2A1E17] italic">Log in</h1>
+          <p className="mt-1.5 text-sm text-[#4E3B30]">
+            Sign in to manage your profile, saved orders, and MCP tokens.
+          </p>
 
           {error && (
             <div
               role="alert"
-              className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+              className="mt-4 rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#DC2F24] px-4 py-3 text-sm font-medium text-white"
             >
               {error}
             </div>
@@ -55,7 +70,10 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-slate-700">
+              <label
+                htmlFor="email"
+                className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase"
+              >
                 Email
               </label>
               <input
@@ -64,12 +82,15 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+                className="mt-1.5 w-full rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-2.5 text-sm text-[#2A1E17] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2A1E17]"
               />
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+              <label
+                htmlFor="password"
+                className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase"
+              >
                 Password
               </label>
               <input
@@ -78,22 +99,22 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+                className="mt-1.5 w-full rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-2.5 text-sm text-[#2A1E17] focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2A1E17]"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60"
+              className="min-h-[46px] w-full rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-5 py-2.5 text-sm font-semibold text-[#FAF5E6] shadow-[3px_3px_0_#2A1E17] transition hover:-translate-y-0.5 hover:bg-[#3C2B22] active:scale-[0.98] disabled:opacity-60"
             >
               {submitting ? "Logging in..." : "Log in"}
             </button>
           </form>
 
-          <p className="mt-4 text-center text-sm text-slate-600">
+          <p className="mt-5 text-center text-sm text-[#4E3B30]">
             New here?{" "}
-            <Link href="/signup" className="font-medium text-teal-700 hover:underline">
+            <Link href="/signup" className="font-bold text-[#B62219] underline underline-offset-2">
               Create an account
             </Link>
           </p>

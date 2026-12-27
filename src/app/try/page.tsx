@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AppHeader } from "@/components/AppHeader";
+import { EditorialSelect } from "@/components/EditorialSelect";
 import { DIETS, KNOWN_ALLERGENS, SERVED_CITIES } from "@/server/contracts/safety";
 
 export default function TryGuestPage() {
@@ -45,113 +47,138 @@ export default function TryGuestPage() {
   }
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-10">
-      <div className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-semibold text-stone-900">Try Twiggy Genie as a guest</h1>
-        <p className="mt-2 text-sm text-stone-600">
-          Pick your city, diet, and allergens to start ordering in 20 seconds without signing up.
-          Guest sessions have a lower daily message cap.{" "}
-          <Link href="/signup" className="font-medium text-teal-700 underline">
-            Sign up
-          </Link>{" "}
-          or{" "}
-          <Link href="/login" className="font-medium text-teal-700 underline">
-            log in
-          </Link>{" "}
-          to keep your history.
-        </p>
+    <div className="ed-shell min-h-screen">
+      <AppHeader />
+      <div
+        className="ed-drip-divider"
+        style={
+          {
+            "--drip-top": "#F9C623",
+            "--drip-bottom": "#FAF5E6",
+          } as React.CSSProperties
+        }
+        aria-hidden="true"
+      />
+      <main className="ed-enter mx-auto max-w-xl px-4 py-8 sm:py-12">
+        <div className="ed-card p-6 sm:p-8">
+          <p className="ed-mono text-[11px] font-bold tracking-[0.12em] text-[#B62219] uppercase">
+            20-SECOND GUEST ACCESS · NO SIGNUP
+          </p>
+          <h1 className="ed-serif mt-2 text-3xl leading-none font-black text-[#2A1E17] italic sm:text-4xl">
+            Try Twiggy Genie as a guest
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-[#4E3B30]">
+            Pick your city, diet, and allergens to start ordering in 20 seconds without signing up.
+            Guest sessions have a lower daily message cap.{" "}
+            <Link href="/signup" className="font-bold text-[#B62219] underline underline-offset-2">
+              Sign up
+            </Link>{" "}
+            or{" "}
+            <Link href="/login" className="font-bold text-[#B62219] underline underline-offset-2">
+              log in
+            </Link>{" "}
+            to keep your history.
+          </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-          <div>
-            <label htmlFor="guest-name" className="block text-sm font-medium text-stone-800">
-              Display name (optional)
-            </label>
-            <input
-              id="guest-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Guest"
-              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="guest-city" className="block text-sm font-medium text-stone-800">
-              City
-            </label>
-            <select
-              id="guest-city"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
-            >
-              {SERVED_CITIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <span className="block text-sm font-medium text-stone-800">Diet</span>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {DIETS.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setDiet(d)}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium capitalize ${
-                    diet === d
-                      ? "border-emerald-700 bg-emerald-50 text-emerald-900"
-                      : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
-                  }`}
-                >
-                  {d}
-                </button>
-              ))}
+          <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+            <div>
+              <label
+                htmlFor="guest-name"
+                className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase"
+              >
+                Display name (optional)
+              </label>
+              <input
+                id="guest-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Guest"
+                className="mt-1.5 w-full rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-2.5 text-sm text-[#2A1E17] placeholder:text-[#4E3B30]/70 focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2A1E17]"
+              />
             </div>
-          </div>
 
-          <div>
-            <span className="block text-sm font-medium text-stone-800">Allergens</span>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {KNOWN_ALLERGENS.map((item) => {
-                const active = allergens.includes(item);
-                return (
+            <div>
+              <label
+                htmlFor="guest-city"
+                className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase"
+              >
+                City
+              </label>
+              <EditorialSelect
+                id="guest-city"
+                value={city}
+                onChange={setCity}
+                options={SERVED_CITIES.map((c) => ({ value: c, label: c }))}
+              />
+            </div>
+
+            <div>
+              <span className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase">
+                Diet
+              </span>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {DIETS.map((d) => (
                   <button
-                    key={item}
+                    key={d}
                     type="button"
-                    onClick={() => toggleAllergen(item)}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium ${
-                      active
-                        ? "border-rose-700 bg-rose-50 text-rose-900"
-                        : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                    onClick={() => setDiet(d)}
+                    className={`min-h-[42px] rounded-[12px] border-[1.5px] border-[#2A1E17] px-3 py-2 text-sm font-bold capitalize transition active:scale-[0.97] ${
+                      diet === d
+                        ? "bg-[#F9C623] text-[#2A1E17] shadow-[2px_2px_0_#2A1E17]"
+                        : "bg-[#FAF5E6] text-[#4E3B30] hover:bg-white"
                     }`}
                   >
-                    {item}
+                    {d}
                   </button>
-                );
-              })}
+                ))}
+              </div>
             </div>
-          </div>
 
-          {error && (
-            <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
-              {error}
-            </p>
-          )}
+            <div>
+              <span className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase">
+                Allergens
+              </span>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {KNOWN_ALLERGENS.map((item) => {
+                  const active = allergens.includes(item);
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => toggleAllergen(item)}
+                      className={`ed-mono min-h-[36px] rounded-full border-[1.5px] border-[#2A1E17] px-3.5 py-1 text-xs font-bold transition active:scale-[0.96] ${
+                        active
+                          ? "bg-[#DC2F24] text-white shadow-[2px_2px_0_#2A1E17]"
+                          : "bg-[#FAF5E6] text-[#2A1E17] hover:bg-white"
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-          >
-            {submitting ? "Starting session..." : "Start guest session"}
-          </button>
-        </form>
-      </div>
-    </main>
+            {error && (
+              <p
+                role="alert"
+                className="rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#DC2F24] px-3.5 py-2.5 text-sm font-medium text-white"
+              >
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="min-h-[46px] w-full rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-5 py-2.5 text-sm font-semibold text-[#FAF5E6] shadow-[3px_3px_0_#2A1E17] transition hover:-translate-y-0.5 hover:bg-[#3C2B22] active:scale-[0.98] disabled:opacity-50"
+            >
+              {submitting ? "Starting session..." : "Start guest session"}
+            </button>
+          </form>
+        </div>
+      </main>
+    </div>
   );
 }

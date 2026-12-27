@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { EditorialSelect } from "@/components/EditorialSelect";
 import { DIETS, KNOWN_ALLERGENS, SERVED_CITIES } from "@/server/contracts/safety";
 
 interface ProfileData {
@@ -133,42 +134,62 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="ed-shell min-h-screen">
       <AppHeader />
-      <main className="mx-auto max-w-xl px-6 py-10">
+      <div
+        className="ed-drip-divider"
+        style={
+          {
+            "--drip-top": "#F9C623",
+            "--drip-bottom": "#FAF5E6",
+          } as React.CSSProperties
+        }
+        aria-hidden="true"
+      />
+      <main className="ed-enter mx-auto max-w-xl px-4 py-8 sm:px-6 sm:py-10">
         {loading ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-            Loading profile...
-          </div>
+          <div className="ed-card p-6 text-sm text-[#4E3B30]">Loading profile...</div>
         ) : unauthenticated ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 text-center">
-            <h1 className="text-xl font-bold text-slate-900">Sign in required</h1>
-            <p className="mt-2 text-sm text-slate-600">
+          <div className="ed-card p-8 text-center">
+            <p className="ed-mono text-[11px] font-bold tracking-[0.12em] text-[#B62219] uppercase">
+              AUTHENTICATION
+            </p>
+            <h1 className="ed-serif mt-2 text-3xl font-black text-[#2A1E17] italic">
+              Sign in required
+            </h1>
+            <p className="mt-2 text-sm text-[#4E3B30]">
               Please log in or create an account to view and edit your SafeTable profile.
             </p>
-            <div className="mt-4 flex justify-center gap-3">
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
                 href="/login"
-                className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+                className="inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-6 text-sm font-semibold text-[#FAF5E6] transition hover:bg-[#3C2B22]"
               >
                 Log in
               </Link>
               <Link
                 href="/signup"
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:border-teal-700"
+                className="inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-6 text-sm font-semibold text-[#2A1E17] transition hover:bg-white"
               >
                 Sign up
               </Link>
             </div>
           </div>
         ) : (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-            <div className="flex items-center justify-between gap-4">
-              <h1 className="text-2xl font-bold text-slate-900">Safety Profile</h1>
+          <div className="ed-card p-6 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2A1E17]/15 pb-4">
+              <div>
+                <p className="ed-mono text-[11px] font-bold tracking-[0.12em] text-[#B62219] uppercase">
+                  SERVER-ENFORCED RULES
+                </p>
+                <h1 className="ed-serif mt-1 text-3xl font-black text-[#2A1E17] italic">
+                  Safety Profile
+                </h1>
+              </div>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-red-500 hover:text-red-700"
+                className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-4 py-1.5 text-xs font-bold text-[#2A1E17] transition hover:bg-[#DC2F24] hover:text-white"
               >
                 Log out
               </button>
@@ -177,7 +198,7 @@ export default function ProfilePage() {
             {error && (
               <div
                 role="alert"
-                className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+                className="mt-4 rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#DC2F24] px-4 py-3 text-sm font-medium text-white"
               >
                 {error}
               </div>
@@ -186,7 +207,7 @@ export default function ProfilePage() {
             {savedMsg && (
               <div
                 role="status"
-                className="mt-4 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800"
+                className="mt-4 rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#3FA688] px-4 py-3 text-sm font-bold text-[#10261F]"
               >
                 {savedMsg}
               </div>
@@ -194,7 +215,10 @@ export default function ProfilePage() {
 
             <form onSubmit={handleSave} className="mt-6 space-y-4">
               <div>
-                <label htmlFor="name" className="block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="name"
+                  className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase"
+                >
                   Name
                 </label>
                 <input
@@ -202,50 +226,48 @@ export default function ProfilePage() {
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+                  className="mt-1.5 w-full rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-2.5 text-sm text-[#2A1E17] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="city" className="block text-sm font-medium text-slate-700">
+                  <label
+                    htmlFor="city"
+                    className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase"
+                  >
                     City
                   </label>
-                  <select
+                  <EditorialSelect
                     id="city"
                     value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
-                  >
-                    {SERVED_CITIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setCity}
+                    options={SERVED_CITIES.map((c) => ({ value: c, label: c }))}
+                  />
                 </div>
 
                 <div>
-                  <label htmlFor="diet" className="block text-sm font-medium text-slate-700">
+                  <label
+                    htmlFor="diet"
+                    className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase"
+                  >
                     Diet
                   </label>
-                  <select
+                  <EditorialSelect
                     id="diet"
                     value={diet}
-                    onChange={(e) => setDiet(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
-                  >
-                    {DIETS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setDiet}
+                    capitalize
+                    options={DIETS.map((d) => ({ value: d, label: d }))}
+                  />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="address" className="block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="address"
+                  className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase"
+                >
                   Delivery address
                 </label>
                 <input
@@ -253,23 +275,25 @@ export default function ProfilePage() {
                   type="text"
                   value={addressLine}
                   onChange={(e) => setAddressLine(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+                  className="mt-1.5 w-full rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-2.5 text-sm text-[#2A1E17] focus:bg-white focus:outline-none"
                   placeholder="12 MG Road, Indiranagar"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-700">Coordinates (optional)</span>
+                  <span className="ed-mono text-xs font-bold tracking-wider text-[#2A1E17] uppercase">
+                    Coordinates (optional)
+                  </span>
                   <button
                     type="button"
                     onClick={handleUseMyLocation}
-                    className="text-xs font-medium text-teal-700 hover:underline"
+                    className="ed-mono text-xs font-bold text-[#B62219] hover:underline"
                   >
                     Use my location
                   </button>
                 </div>
-                <div className="mt-1 grid grid-cols-2 gap-3">
+                <div className="mt-1.5 grid grid-cols-2 gap-3">
                   <input
                     aria-label="Latitude"
                     type="number"
@@ -277,7 +301,7 @@ export default function ProfilePage() {
                     value={lat}
                     onChange={(e) => setLat(e.target.value)}
                     placeholder="Latitude"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+                    className="rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-2.5 text-sm text-[#2A1E17] focus:bg-white focus:outline-none"
                   />
                   <input
                     aria-label="Longitude"
@@ -286,33 +310,45 @@ export default function ProfilePage() {
                     value={lng}
                     onChange={(e) => setLng(e.target.value)}
                     placeholder="Longitude"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+                    className="rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-2.5 text-sm text-[#2A1E17] focus:bg-white focus:outline-none"
                   />
                 </div>
               </div>
 
               <fieldset>
-                <legend className="text-sm font-medium text-slate-700">Allergens</legend>
+                <legend className="ed-mono text-xs font-bold tracking-wider text-[#2A1E17] uppercase">
+                  Allergens
+                </legend>
                 <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {KNOWN_ALLERGENS.map((item) => (
-                    <label
-                      key={item}
-                      className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={allergens.includes(item)}
-                        onChange={() => toggleAllergen(item)}
-                        className="accent-teal-700"
-                      />
-                      <span>{item}</span>
-                    </label>
-                  ))}
+                  {KNOWN_ALLERGENS.map((item) => {
+                    const checked = allergens.includes(item);
+                    return (
+                      <label
+                        key={item}
+                        className={`ed-mono flex cursor-pointer items-center gap-2 rounded-[10px] border-[1.5px] border-[#2A1E17] px-3 py-2 text-xs font-bold transition ${
+                          checked
+                            ? "bg-[#DC2F24] text-white"
+                            : "bg-[#FAF5E6] text-[#2A1E17] hover:bg-white"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleAllergen(item)}
+                          className="accent-[#2A1E17]"
+                        />
+                        <span>{item}</span>
+                      </label>
+                    );
+                  })}
                 </div>
               </fieldset>
 
               <div>
-                <label htmlFor="budget" className="block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="budget"
+                  className="ed-mono block text-xs font-bold tracking-wider text-[#2A1E17] uppercase"
+                >
                   Default budget (₹, optional)
                 </label>
                 <input
@@ -321,14 +357,14 @@ export default function ProfilePage() {
                   min={1}
                   value={budget}
                   onChange={(e) => setBudget(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-700 focus:outline-none"
+                  className="mt-1.5 w-full rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-2.5 text-sm text-[#2A1E17] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60"
+                className="min-h-[46px] w-full rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-5 py-2.5 text-sm font-semibold text-[#FAF5E6] shadow-[3px_3px_0_#2A1E17] transition hover:-translate-y-0.5 hover:bg-[#3C2B22] active:scale-[0.98] disabled:opacity-60"
               >
                 {saving ? "Saving..." : "Save profile"}
               </button>

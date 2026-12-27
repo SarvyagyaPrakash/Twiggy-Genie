@@ -130,13 +130,28 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="ed-shell min-h-screen">
       <AppHeader />
-      <main className="mx-auto max-w-3xl px-6 py-10">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div
+        className="ed-drip-divider"
+        style={
+          {
+            "--drip-top": "#F9C623",
+            "--drip-bottom": "#FAF5E6",
+          } as React.CSSProperties
+        }
+        aria-hidden="true"
+      />
+      <main className="ed-enter mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#2A1E17]/20 pb-5">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Your Orders</h1>
-            <p className="mt-1 text-sm text-slate-600">
+            <p className="ed-mono text-[11px] font-bold tracking-[0.12em] text-[#B62219] uppercase">
+              ORDER LEDGER · LIVE SIMULATOR
+            </p>
+            <h1 className="ed-serif mt-1.5 text-3xl font-black text-[#2A1E17] italic sm:text-4xl">
+              Your Orders
+            </h1>
+            <p className="mt-1 text-sm text-[#4E3B30]">
               Live order lifecycle simulated deterministically from placement time.
             </p>
           </div>
@@ -144,7 +159,7 @@ export default function OrdersPage() {
             <button
               type="button"
               onClick={() => void loadOrders()}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:border-teal-700 hover:text-teal-700"
+              className="rounded-full border-[1.5px] border-[#2A1E17] bg-white px-4 py-2 text-xs font-bold text-[#2A1E17] shadow-[2px_2px_0_#2A1E17] transition hover:-translate-y-0.5 hover:bg-[#F9C623] active:scale-[0.97]"
             >
               Refresh status
             </button>
@@ -154,7 +169,7 @@ export default function OrdersPage() {
         {error && (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+            className="mt-5 rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#DC2F24] px-4 py-3 text-sm font-medium text-white"
           >
             {error}
           </div>
@@ -163,83 +178,93 @@ export default function OrdersPage() {
         {notice && (
           <div
             role="status"
-            className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900"
+            className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#3FA688] px-4 py-3 text-sm font-bold text-[#10261F]"
           >
             <span>{notice}</span>
-            <Link href="/genie" className="font-semibold underline">
+            <Link href="/genie" className="underline underline-offset-2">
               Preview & confirm in Genie →
             </Link>
           </div>
         )}
 
         {loading ? (
-          <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-            Loading orders...
-          </div>
+          <div className="ed-card mt-6 p-6 text-sm text-[#4E3B30]">Loading orders...</div>
         ) : unauthenticated ? (
-          <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 text-center">
-            <h2 className="text-lg font-semibold text-slate-900">Sign in required</h2>
-            <p className="mt-2 text-sm text-slate-600">
+          <div className="ed-card mt-6 p-8 text-center">
+            <h2 className="ed-serif text-2xl font-black text-[#2A1E17] italic">Sign in required</h2>
+            <p className="mt-2 text-sm text-[#4E3B30]">
               Log in to view your SafeTable order history and live tracking status.
             </p>
-            <div className="mt-4 flex justify-center gap-3">
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
               <Link
                 href="/login"
-                className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+                className="inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-6 text-sm font-semibold text-[#FAF5E6] transition hover:bg-[#3C2B22]"
               >
                 Log in
               </Link>
               <Link
                 href="/signup"
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:border-teal-700"
+                className="inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-6 text-sm font-semibold text-[#2A1E17] transition hover:bg-white"
               >
                 Sign up
               </Link>
             </div>
           </div>
         ) : orders.length === 0 ? (
-          <div className="mt-6 rounded-xl border border-slate-200 bg-white p-8 text-center">
-            <h2 className="text-base font-semibold text-slate-900">No orders yet</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Orders placed via the SafeTable Commerce API will appear here with their live status.
+          <div className="ed-card mt-6 p-8 text-center">
+            <h2 className="ed-serif text-2xl font-black text-[#2A1E17] italic">No orders yet</h2>
+            <p className="mt-2 text-sm text-[#4E3B30]">
+              Orders placed via Genie Chat or the SafeTable Commerce API will appear here.
             </p>
+            <Link
+              href="/genie"
+              className="mt-5 inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#F9C623] px-5 text-sm font-bold text-[#2A1E17] shadow-[2px_2px_0_#2A1E17]"
+            >
+              Order with Genie →
+            </Link>
           </div>
         ) : (
           <div className="mt-6 space-y-4">
             {orders.map((order) => {
               const cancellable = order.status === "PLACED" || order.status === "ACCEPTED";
+              const isCancelled = order.status === "CANCELLED";
 
               return (
                 <article
                   key={order.id}
-                  className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+                  className="ed-card p-5 transition duration-150 hover:-translate-y-0.5"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-semibold text-slate-900">
+                      <h2 className="ed-serif text-xl font-black text-[#2A1E17] italic">
                         {order.restaurant_name}
                       </h2>
-                      <p className="text-xs text-slate-500">
+                      <p className="ed-mono mt-0.5 text-xs text-[#4E3B30]">
                         {order.restaurant_city} · Placed{" "}
                         {new Date(order.placed_at).toLocaleString()}
                       </p>
                     </div>
-                    <span className="rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
+                    <span
+                      className={`ed-mono rounded-full border border-[#2A1E17] px-3 py-1 text-xs font-bold ${
+                        isCancelled ? "bg-[#DC2F24] text-white" : "bg-[#3FA688] text-[#10261F]"
+                      }`}
+                    >
                       {order.status}
                     </span>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-3 text-sm text-slate-700">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-[#2A1E17]/15 pt-3.5 text-sm text-[#2A1E17]">
                     <div>
-                      <span className="font-semibold">₹{order.total}</span> · ETA{" "}
-                      {order.eta_minutes} mins · {order.address_snapshot}
+                      <span className="ed-mono font-bold">₹{order.total}</span> · ETA{" "}
+                      {order.eta_minutes} mins ·{" "}
+                      <span className="text-[#4E3B30]">{order.address_snapshot}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={reorderingId === order.id}
                         onClick={() => void handleReorder(order.id)}
-                        className="rounded-lg bg-teal-700 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
+                        className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-4 py-1.5 text-xs font-bold text-[#FAF5E6] transition hover:bg-[#3C2B22] disabled:opacity-60"
                       >
                         {reorderingId === order.id ? "Reordering..." : "Reorder"}
                       </button>
@@ -248,7 +273,7 @@ export default function OrdersPage() {
                           type="button"
                           disabled={cancellingId === order.id}
                           onClick={() => void handleCancel(order.id)}
-                          className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+                          className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-4 py-1.5 text-xs font-bold text-[#B62219] transition hover:bg-[#DC2F24] hover:text-white disabled:opacity-60"
                         >
                           {cancellingId === order.id ? "Cancelling..." : "Cancel order"}
                         </button>

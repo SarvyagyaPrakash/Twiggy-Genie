@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   AUTO_SEND_DELAY_MS,
   combineSpeechResults,
+  detectSpeechLanguage,
   detectSpeechSupport,
   MAX_VOICE_BYTES,
   MAX_VOICE_SECONDS,
@@ -43,8 +44,7 @@ type SpeechRecCtor = new () => BrowserSpeechRecognition;
 const SILENCE_FINISH_MS = 1800;
 
 interface VoiceBarProps {
-  lang: SpeechLang;
-  onChangeLang: (lang: SpeechLang) => void;
+  onDetectedLang?: (lang: SpeechLang) => void;
   speakReplies: boolean;
   onToggleSpeakReplies: () => void;
   disabled?: boolean;
@@ -56,8 +56,7 @@ interface VoiceBarProps {
 const subscribeNoop = () => () => {};
 
 export function VoiceBar({
-  lang,
-  onChangeLang,
+  onDetectedLang,
   speakReplies,
   onToggleSpeakReplies,
   disabled,
@@ -78,6 +77,7 @@ export function VoiceBar({
   const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [pendingText, setPendingText] = useState<string | null>(null);
+  const [countdownSec, setCountdownSec] = useState<number>(Math.round(AUTO_SEND_DELAY_MS / 1000));
 
   const recRef = useRef<BrowserSpeechRecognition | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -88,6 +88,7 @@ export function VoiceBar({
 
   const sendRef = useRef(onCommitSend);
   const inputRef = useRef(onTranscriptText);
+  const detectedLangCbRef = useRef(onDetectedLang);
   const registerCancelCbRef = useRef(registerCancelRef);
   const capturedTranscriptRef = useRef("");
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -96,8 +97,17 @@ export function VoiceBar({
   useEffect(() => {
     sendRef.current = onCommitSend;
     inputRef.current = onTranscriptText;
+    detectedLangCbRef.current = onDetectedLang;
     registerCancelCbRef.current = registerCancelRef;
-  }, [onCommitSend, onTranscriptText, registerCancelRef]);
+  }, [onCommitSend, onTranscriptText, onDetectedLang, registerCancelRef]);
+
+  useEffect(() => {
+    if (!pendingText) return;
+    const timer = setInterval(() => {
+      setCountdownSec((prev) => Math.max(1, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [pendingText]);
 
   const autoSendRef = useRef<VoiceAutoSendController | null>(null);
 
@@ -141,6 +151,7 @@ export function VoiceBar({
     committedSessionRef.current = true;
     const text = capturedTranscriptRef.current.trim();
     if (text) {
+      detectedLangCbRef.current?.(detectSpeechLanguage(text));
       inputRef.current(text);
       autoSendRef.current?.handleTranscript(text, true);
     }
@@ -165,7 +176,12 @@ export function VoiceBar({
   useEffect(() => {
     const controller = new VoiceAutoSendController(
       {
-        onPendingChange: (next) => setPendingText(next),
+        onPendingChange: (next) => {
+          if (next) {
+            setCountdownSec(Math.round(AUTO_SEND_DELAY_MS / 1000));
+          }
+          setPendingText(next);
+        },
         onSend: (text) => sendRef.current(text),
       },
       AUTO_SEND_DELAY_MS
@@ -227,7 +243,7 @@ export function VoiceBar({
       const mime = blob.type || "audio/webm";
       const ext = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
       form.append("audio", blob, `voice.${ext}`);
-      form.append("lang", lang);
+      form.append("lang", "auto");
       form.append("duration_ms", String(Math.round(durationMs)));
 
       const res = await fetch("/api/voice/transcribe", {
@@ -235,7 +251,7 @@ export function VoiceBar({
         body: form,
       });
       const json = (await res.json().catch(() => ({}))) as {
-        data?: { transcript?: string };
+        data?: { transcript?: string; detected_lang?: SpeechLang; language?: string };
         error?: { code?: string; message?: string };
       };
 
@@ -257,6 +273,9 @@ export function VoiceBar({
 
       const transcript = json.data.transcript.trim();
       if (transcript) {
+        const detected =
+          json.data.detected_lang ?? detectSpeechLanguage(transcript, json.data.language);
+        detectedLangCbRef.current?.(detected);
         inputRef.current(transcript);
         autoSendRef.current?.handleTranscript(transcript, true);
       }
@@ -358,7 +377,7 @@ export function VoiceBar({
     if (!Ctor) return;
 
     const rec = new Ctor();
-    rec.lang = lang;
+    rec.lang = "en-IN";
     rec.interimResults = true;
     rec.continuous = true;
     rec.maxAlternatives = 1;
@@ -397,6 +416,7 @@ export function VoiceBar({
         committedSessionRef.current = true;
         const text = capturedTranscriptRef.current.trim();
         if (text) {
+          detectedLangCbRef.current?.(detectSpeechLanguage(text));
           inputRef.current(text);
           autoSendRef.current?.handleTranscript(text, true);
         }
@@ -443,7 +463,7 @@ export function VoiceBar({
   const micDisabled = disabled || transcribing || activeMode === "typing";
 
   return (
-    <div className="space-y-1.5 border-t border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-600">
+    <div className="space-y-1.5 border-t-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3 py-2 text-[11px] text-[#4E3B30]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -451,16 +471,16 @@ export function VoiceBar({
             disabled={micDisabled}
             onClick={toggleListening}
             aria-pressed={listening}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+            className={`ed-mono inline-flex items-center gap-1.5 rounded-full border border-[#2A1E17] px-2.5 py-1 text-xs font-bold transition ${
               listening
-                ? "border-rose-400 bg-rose-50 text-rose-800"
-                : "border-slate-300 bg-white text-slate-700 hover:border-teal-700 hover:text-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+                ? "bg-[#DC2F24] text-white"
+                : "bg-white text-[#2A1E17] hover:bg-[#F9C623] disabled:cursor-not-allowed disabled:opacity-50"
             }`}
           >
             <span
               aria-hidden="true"
               className={`inline-block h-2 w-2 rounded-full ${
-                listening ? "animate-pulse bg-rose-600" : "bg-teal-700"
+                listening ? "animate-pulse bg-white" : "bg-[#3FA688] ring-1 ring-[#2A1E17]"
               }`}
             />
             {transcribing
@@ -472,67 +492,46 @@ export function VoiceBar({
                   : "Voice mic"}
           </button>
 
-          <div
-            role="group"
-            aria-label="Voice language"
-            className="inline-flex overflow-hidden rounded-full border border-slate-300 bg-white"
-          >
-            {(
-              [
-                { code: "en-IN", label: "en-IN" },
-                { code: "hi-IN", label: "hi-IN" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.code}
-                type="button"
-                onClick={() => onChangeLang(opt.code)}
-                aria-pressed={lang === opt.code}
-                className={`px-2 py-0.5 text-[11px] font-medium ${
-                  lang === opt.code ? "bg-teal-700 text-white" : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
           <button
             type="button"
             disabled={support ? !support.synthesisSupported : false}
             onClick={onToggleSpeakReplies}
             aria-pressed={speakReplies}
-            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+            className={`ed-mono rounded-full border border-[#2A1E17] px-2.5 py-0.5 text-[11px] font-bold ${
               speakReplies
-                ? "border-teal-700 bg-teal-50 text-teal-800"
-                : "border-slate-300 bg-white text-slate-600 hover:border-teal-700 disabled:opacity-50"
+                ? "bg-[#3FA688] text-[#10261F]"
+                : "bg-white text-[#2A1E17] hover:bg-[#F9C623] disabled:opacity-50"
             }`}
           >
             Speak replies: {speakReplies ? "On" : "Off"}
           </button>
         </div>
 
-        <span className="text-[11px] text-slate-500">English · Hinglish · हिंदी</span>
+        <span className="ed-mono text-[11px] font-medium text-[#4E3B30]">
+          Auto-detect: English · Hindi
+        </span>
       </div>
 
       {pendingText && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-300 bg-teal-50 px-2.5 py-1.5 text-xs text-teal-900"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#2A1E17] bg-[#F9C623] px-2.5 py-1.5 text-xs font-bold text-[#2A1E17]"
         >
-          <span>Sending voice text in 1.5s: &ldquo;{pendingText}&rdquo;</span>
+          <span>
+            Sending voice text in {countdownSec}s: &ldquo;{pendingText}&rdquo;
+          </span>
           <div className="flex gap-1.5">
             <button
               type="button"
               onClick={() => autoSendRef.current?.cancel()}
-              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+              className="rounded-full border border-[#2A1E17] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#2A1E17] hover:bg-[#FAF5E6]"
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={() => autoSendRef.current?.sendNow()}
-              className="rounded bg-teal-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-teal-800"
+              className="rounded-full border border-[#2A1E17] bg-[#2A1E17] px-2.5 py-0.5 text-[11px] font-bold text-[#FAF5E6]"
             >
               Send now
             </button>
@@ -540,12 +539,12 @@ export function VoiceBar({
         </div>
       )}
 
-      {voiceStatus && <p className="text-amber-800">{voiceStatus}</p>}
+      {voiceStatus && <p className="font-medium text-[#9E1C14]">{voiceStatus}</p>}
       {support?.unsupportedMessage && !voiceError && (
-        <p className="text-amber-800">{support.unsupportedMessage}</p>
+        <p className="font-medium text-[#9E1C14]">{support.unsupportedMessage}</p>
       )}
-      {voiceError && <p className="text-rose-700">{voiceError}</p>}
-      <p className="text-[10px] text-slate-500">{VOICE_PRIVACY_NOTE}</p>
+      {voiceError && <p className="font-bold text-[#B62219]">{voiceError}</p>}
+      <p className="text-[10px] text-[#4E3B30]">{VOICE_PRIVACY_NOTE}</p>
     </div>
   );
 }

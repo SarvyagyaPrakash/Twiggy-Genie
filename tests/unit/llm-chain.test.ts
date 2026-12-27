@@ -63,6 +63,37 @@ describe("unit: LLM provider chain, circuit breaker, and mock guard", () => {
     ).rejects.toThrow("Invalid schema");
   });
 
+  it("fails over on model tool-call hallucination 400 and transient fetch errors", async () => {
+    const candidates = DEFAULT_PROVIDER_CHAIN.slice(0, 3);
+    const called: string[] = [];
+
+    const out = await runWithProviderFailover(
+      candidates,
+      async (spec, model) => {
+        called.push(spec.model);
+        if (spec.model === candidates[0].model) {
+          throw Object.assign(
+            new Error(
+              "Tool call validation failed: attempted to call tool 'commentary' which was not in request.tools"
+            ),
+            { statusCode: 400 }
+          );
+        }
+        if (spec.model === candidates[1].model) {
+          throw new TypeError("fetch failed");
+        }
+        return generateText({ model, prompt: "hi" });
+      },
+      () => createScriptedMockModel([() => mockTextResult("recovered on 3rd provider")])
+    );
+
+    expect(called).toEqual([candidates[0].model, candidates[1].model, candidates[2].model]);
+    expect(out.failovers).toBe(2);
+    expect(out.result.text).toBe("recovered on 3rd provider");
+    expect(isCircuitOpen(candidates[0].provider, candidates[0].model)).toBe(true);
+    expect(isCircuitOpen(candidates[1].provider, candidates[1].model)).toBe(true);
+  });
+
   it("refuses GENIE_MOCK_LLM on Vercel, VERCEL_ENV, or production without E2E_LOCAL_HARNESS=1", () => {
     process.env.GENIE_MOCK_LLM = "1";
 

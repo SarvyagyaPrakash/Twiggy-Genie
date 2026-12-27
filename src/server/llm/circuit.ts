@@ -123,7 +123,15 @@ export function classifyProviderError(err: unknown): ProviderErrorKind {
     msg.includes("timeout") ||
     msg.includes("timed out") ||
     msg.includes("503") ||
-    msg.includes("502")
+    msg.includes("502") ||
+    msg.includes("fetch failed") ||
+    msg.includes("econnreset") ||
+    msg.includes("econnrefused") ||
+    msg.includes("socket") ||
+    msg.includes("tool call validation failed") ||
+    msg.includes("not in request.tools") ||
+    msg.includes("tool_use_failed") ||
+    msg.includes("failed to call a function")
   ) {
     return "server_5xx";
   }

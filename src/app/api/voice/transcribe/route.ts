@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     }
 
     const rawLang = formData.get("lang");
-    const languageHint = typeof rawLang === "string" ? rawLang : "en-IN";
+    const languageHint = typeof rawLang === "string" && rawLang.trim() ? rawLang.trim() : "auto";
     const audioBytes = new Uint8Array(await audioEntry.arrayBuffer());
 
     await enforceVoiceRateLimit(user.userId);

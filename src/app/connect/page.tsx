@@ -200,39 +200,68 @@ export default function ConnectPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="ed-shell min-h-screen">
       <AppHeader />
-      <main className="mx-auto max-w-4xl space-y-6 px-6 py-10">
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h1 className="text-2xl font-bold text-slate-900">Connect an AI Assistant</h1>
-          <p className="mt-2 text-sm text-slate-600">
+      <div
+        className="ed-drip-divider"
+        style={
+          {
+            "--drip-top": "#F9C623",
+            "--drip-bottom": "#3FA688",
+          } as React.CSSProperties
+        }
+        aria-hidden="true"
+      />
+      <section className="bg-[#3FA688] py-8 text-[#10261F]">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6">
+          <p className="ed-mono inline-block rounded-full border border-[#2A1E17] bg-[#FAF5E6] px-3 py-0.5 text-[11px] font-bold tracking-[0.12em] text-[#2A1E17] uppercase">
+            STREAMABLE HTTP · 12 TOOLS · v1.0.0
+          </p>
+          <h1 className="ed-serif mt-3 text-3xl leading-none font-black text-[#12201C] italic sm:text-5xl">
+            Connect an AI Assistant
+          </h1>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed font-medium text-[#12201C]">
             Model Context Protocol (MCP) lets AI assistants like Claude, Cursor, and MCP Inspector
             connect to your SafeTable account over one HTTPS URL. Every tool call runs through the
             same diet, allergen, budget, and confirmation checks as the website.
           </p>
-          <p className="mt-2 text-xs text-slate-500">
-            MCP Endpoint: <code className="rounded bg-slate-100 px-1.5 py-0.5">{mcpEndpoint}</code>
+          <p className="ed-mono mt-4 inline-block rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-3.5 py-1.5 text-xs text-[#F9C623]">
+            MCP Endpoint: {mcpEndpoint}
           </p>
-        </section>
+        </div>
+      </section>
+      <div
+        className="ed-drip-divider"
+        style={
+          {
+            "--drip-top": "#3FA688",
+            "--drip-bottom": "#FAF5E6",
+          } as React.CSSProperties
+        }
+        aria-hidden="true"
+      />
 
+      <main className="ed-enter mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
         {loading ? (
-          <p className="text-sm text-slate-600">Loading tokens...</p>
+          <div className="ed-card p-6 text-sm text-[#4E3B30]">Loading tokens...</div>
         ) : unauthenticated ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h2 className="text-lg font-semibold text-slate-900">Sign in to manage MCP tokens</h2>
-            <p className="mt-1 text-sm text-slate-600">
+          <div className="ed-card p-6 sm:p-8">
+            <h2 className="ed-serif text-2xl font-black text-[#2A1E17] italic">
+              Sign in to manage MCP tokens
+            </h2>
+            <p className="mt-1.5 text-sm text-[#4E3B30]">
               Create or revoke personal Bearer tokens from your signed-in SafeTable account.
             </p>
-            <div className="mt-4 flex gap-3">
+            <div className="mt-5 flex flex-wrap gap-3">
               <Link
                 href="/login"
-                className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+                className="inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-6 text-sm font-semibold text-[#FAF5E6] transition hover:bg-[#3C2B22]"
               >
                 Log in
               </Link>
               <Link
                 href="/signup"
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-teal-700"
+                className="inline-flex min-h-[42px] items-center rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-6 text-sm font-semibold text-[#2A1E17] transition hover:bg-white"
               >
                 Sign up
               </Link>
@@ -243,7 +272,7 @@ export default function ConnectPage() {
             {error && (
               <div
                 role="alert"
-                className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+                className="rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#DC2F24] px-4 py-3 text-sm font-medium text-white"
               >
                 {error}
               </div>
@@ -252,34 +281,34 @@ export default function ConnectPage() {
             {createdToken && (
               <div
                 role="status"
-                className="rounded-xl border border-teal-300 bg-teal-50 p-5 text-sm text-teal-950"
+                className="rounded-[14px] border-[1.5px] border-[#2A1E17] bg-[#3FA688] p-5 text-sm text-[#10261F] shadow-[4px_4px_0_#2A1E17]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="font-semibold">
+                    <p className="font-bold">
                       Token created for &ldquo;{createdToken.label}&rdquo;
                     </p>
-                    <p className="text-xs text-teal-800">
+                    <p className="text-xs">
                       Copy this token now. For security, it will never be shown again.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => copyText("new-token", createdToken.token)}
-                    className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                    className="ed-mono rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-1.5 text-xs font-bold text-[#2A1E17] hover:bg-white"
                   >
                     {copiedKey === "new-token" ? "Copied!" : "Copy token"}
                   </button>
                 </div>
-                <pre className="mt-3 overflow-x-auto rounded-lg bg-white p-3 font-mono text-xs text-slate-900">
+                <pre className="ed-mono mt-3 overflow-x-auto rounded-[10px] border-[1.5px] border-[#2A1E17] bg-[#2A1E17] p-3 text-xs text-[#F9C623]">
                   {createdToken.token}
                 </pre>
               </div>
             )}
 
-            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-              <h2 className="text-lg font-semibold text-slate-900">Create token</h2>
-              <p className="mt-1 text-xs text-slate-500">
+            <section className="ed-card p-6">
+              <h2 className="ed-serif text-xl font-black text-[#2A1E17] italic">Create token</h2>
+              <p className="ed-mono mt-1 text-xs text-[#4E3B30]">
                 Up to 5 active tokens per account. Tokens expire after 90 days (latest 31 Mar 2027).
               </p>
               <form onSubmit={handleCreate} className="mt-4 flex flex-wrap gap-3">
@@ -293,24 +322,24 @@ export default function ConnectPage() {
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder="e.g. Claude Desktop"
                   maxLength={100}
-                  className="min-w-[220px] flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none"
+                  className="min-w-[220px] flex-1 rounded-[12px] border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-2.5 text-sm text-[#2A1E17] focus:bg-white focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={creating}
-                  className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                  className="min-h-[42px] rounded-full border-[1.5px] border-[#2A1E17] bg-[#2A1E17] px-6 py-2 text-sm font-semibold text-[#FAF5E6] transition hover:bg-[#3C2B22] disabled:opacity-50"
                 >
                   {creating ? "Creating..." : "Create token"}
                 </button>
               </form>
             </section>
 
-            <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-              <h2 className="text-lg font-semibold text-slate-900">Your MCP tokens</h2>
+            <section className="ed-card p-6">
+              <h2 className="ed-serif text-xl font-black text-[#2A1E17] italic">Your MCP tokens</h2>
               {tokens.length === 0 ? (
-                <p className="mt-3 text-sm text-slate-600">No MCP tokens created yet.</p>
+                <p className="mt-3 text-sm text-[#4E3B30]">No MCP tokens created yet.</p>
               ) : (
-                <ul className="mt-4 divide-y divide-slate-200">
+                <ul className="mt-4 divide-y divide-[#2A1E17]/15">
                   {tokens.map((tok) => {
                     const isRevoked = tok.revoked_at !== null;
                     const isExpired = !isRevoked && new Date(tok.expires_at) <= new Date();
@@ -321,22 +350,22 @@ export default function ConnectPage() {
                       >
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="font-medium text-slate-900">
+                            <span className="font-bold text-[#2A1E17]">
                               {tok.label || "Untitled token"}
                             </span>
                             <span
-                              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                              className={`ed-mono rounded-full border border-[#2A1E17] px-2.5 py-0.5 text-[11px] font-bold ${
                                 isRevoked
-                                  ? "bg-slate-100 text-slate-600"
+                                  ? "bg-[#E5DEC9] text-[#4E3B30]"
                                   : isExpired
-                                    ? "bg-amber-100 text-amber-800"
-                                    : "bg-teal-50 text-teal-800"
+                                    ? "bg-[#F9C623] text-[#2A1E17]"
+                                    : "bg-[#3FA688] text-[#10261F]"
                               }`}
                             >
                               {isRevoked ? "Revoked" : isExpired ? "Expired" : "Active"}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-xs text-slate-500">
+                          <p className="ed-mono mt-0.5 text-xs text-[#4E3B30]">
                             Created {new Date(tok.created_at).toLocaleDateString()} · Last used{" "}
                             {tok.last_used_at
                               ? new Date(tok.last_used_at).toLocaleString()
@@ -349,7 +378,7 @@ export default function ConnectPage() {
                             type="button"
                             onClick={() => handleRevoke(tok.id)}
                             disabled={revokingId === tok.id}
-                            className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700"
+                            className="rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3.5 py-1 text-xs font-bold text-[#B62219] transition hover:bg-[#DC2F24] hover:text-white disabled:opacity-50"
                           >
                             {revokingId === tok.id ? "Revoking..." : "Revoke"}
                           </button>
@@ -363,26 +392,33 @@ export default function ConnectPage() {
           </>
         )}
 
-        <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-          <h2 className="text-lg font-semibold text-slate-900">Client setup</h2>
-          <p className="text-xs text-slate-500">
+        <section className="ed-card space-y-4 p-6">
+          <h2 className="ed-serif text-2xl font-black text-[#2A1E17] italic">Client setup</h2>
+          <p className="ed-mono text-xs text-[#4E3B30]">
             Export your token in your shell as <code>TWIGGY_TOKEN</code> so secrets stay out of
             config files.
           </p>
           <div className="space-y-4">
             {snippets.map((item) => (
-              <div key={item.key} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
+              <div
+                key={item.key}
+                className="rounded-[14px] border-[1.5px] border-[#2A1E17] bg-[#F9C623] p-4 shadow-[3px_3px_0_#2A1E17]"
+              >
+                <div className="flex items-center justify-between gap-2 pb-2.5">
+                  <h3 className="ed-serif text-base font-black text-[#2A1E17] italic">
+                    {item.title}
+                  </h3>
                   <button
                     type="button"
                     onClick={() => copyText(item.key, item.code)}
-                    className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-teal-700 hover:text-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                    className="ed-mono rounded-full border-[1.5px] border-[#2A1E17] bg-[#FAF5E6] px-3 py-1 text-xs font-bold text-[#2A1E17] hover:bg-white"
                   >
                     {copiedKey === item.key ? "Copied!" : "Copy"}
                   </button>
                 </div>
-                <pre className="mt-2 overflow-x-auto text-xs text-slate-800">{item.code}</pre>
+                <pre className="ed-mono overflow-x-auto rounded-[10px] border-[1.5px] border-[#2A1E17] bg-[#2A1E17] p-3.5 text-xs text-[#FAF5E6]">
+                  {item.code}
+                </pre>
               </div>
             ))}
           </div>

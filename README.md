@@ -1,4 +1,7 @@
-# Twiggy Genie
+<h1 align="center">
+  <img src="docs/logo.png" alt="" width="102" height="102" align="absmiddle" />
+  Twiggy Genie
+</h1>
 
 <p align="center">
   <img src="docs/banner.svg" alt="Twiggy Genie — SafeTable ordering with a guardrailed AI assistant and a 12-tool MCP server" width="100%" />

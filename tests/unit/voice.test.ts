@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AUTO_SEND_DELAY_MS,
   combineSpeechResults,
+  detectSpeechLanguage,
   detectSpeechSupport,
   pickPreferredVoice,
   pickSupportedRecorderMimeType,
@@ -235,7 +236,33 @@ describe("unit: voice input/output, Whisper fallback, and limits", () => {
     expect(spoken.length).toBeLessThanOrEqual(123);
   });
 
-  it("enforces interim text -> 1.5s visible countdown -> cancelable auto-send", () => {
+  it("auto-detects English vs Hindi/Hinglish and waits 8 seconds before auto-sending", async () => {
+    expect(AUTO_SEND_DELAY_MS).toBe(8000);
+    expect(detectSpeechLanguage("Order spicy veg under 300")).toBe("en-IN");
+    expect(detectSpeechLanguage("mujhe spicy veg biryani chahiye 300 ke andar")).toBe("hi-IN");
+    expect(detectSpeechLanguage("मुझे पनीर टिक्का चाहिए")).toBe("hi-IN");
+    expect(detectSpeechLanguage("haan kar do")).toBe("hi-IN");
+
+    let seenAutoLang = "";
+    const autoRes = await transcribeAudioWithGroq(
+      {
+        audioBytes: new Uint8Array([1, 2, 3, 4]),
+        mimeType: "audio/webm",
+        languageHint: "auto",
+      },
+      {
+        transcriber: async (params) => {
+          seenAutoLang = params.language;
+          return { text: "Order paneer dosa", duration: 2.1, language: "english" };
+        },
+      }
+    );
+    expect(seenAutoLang).toBe("auto");
+    expect(autoRes.detected_lang).toBe("en-IN");
+    expect(autoRes.language).toBe("en");
+  });
+
+  it("enforces interim text -> 8s visible countdown -> cancelable auto-send", () => {
     vi.useFakeTimers();
     const sent: string[] = [];
     const pendingHistory: Array<string | null> = [];
