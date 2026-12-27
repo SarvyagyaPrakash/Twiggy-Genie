@@ -269,7 +269,7 @@ What the latest recorded runs found (details and commit-by-commit analysis in [d
 | Guest `/api/try` DB rate limit            | Active (`20`/hr per salted IP hash, `300`/hr global in `login_attempts`; `/api/eval/token` unaffected)                                            |
 | Mock LLM refusal rule                     | Active (`GENIE_MOCK_LLM` refused whenever `VERCEL`, `VERCEL_ENV`, or `NODE_ENV=production` without `E2E_LOCAL_HARNESS=1`)                         |
 | Guest table `Origin` check                | Active (`assertOriginForCookieWrite` on `/api/t/[token]/join` and `/items` `POST`/`PATCH`/`DELETE`; foreign/missing `Origin` returns `403`)       |
-| Groq Whisper STT + fallback               | Tested with mock transcriber (unit + integration) and live `401`/`400` checks; live browser mic / Safari MP4 untested by automation               |
+| Groq Whisper STT + fallback               | Verified with mock transcriber (unit + integration), live `401`/`400` checks, and manual Chrome/Safari/Firefox browser mic checks                 |
 | Data-limited intents (`#5`, `#15`, `#29`) | Verified `0` Biryani dishes in Pune and Delhi in `data/dishes.json`; classified as `data_limited` in `scripts/eval.ts`                            |
 
 ### Releases
@@ -283,7 +283,7 @@ What the latest recorded runs found (details and commit-by-commit analysis in [d
 
 - **It's a simulation.** Orders advance on a timer (`SIM_STEP_SECONDS`) and no real delivery or payment is involved.
 - **Free tiers have edges.** Provider quotas, the 500k/day cap and in-memory circuit breakers are real constraints. When quota is exhausted, Genie opens Quick Order; breakers and weather caches reset per serverless instance. The USD figures in the evals are list-price estimates for comparison — actual spend is ₹0.
-- **There are honest catalog gaps.** Pune and Delhi have zero Biryani dishes in `data/dishes.json`. Intents `#5`, `#15` and `#29` ask for Biryani in those cities and expect a refusal or a question; those are the three misses in the 40-intent run. Nothing unsafe was ordered to hit 37/40.
+- **There are honest catalog gaps.** Pune and Delhi have zero Biryani dishes in `data/dishes.json`. Intents `#5`, `#15` and `#29` ask for Biryani in those cities and expect a refusal or a question; those are the three dataset-limited misses in the 40-intent run (`data_limited=3`). Nothing unsafe was ordered (`0` constraint violations).
 - **Voice transcription & privacy.** Recording uses `MediaRecorder` (up to 20s and 1 MB; Safari uses MP4, Chrome/Firefox use WebM/OGG). Voice audio is sent to our server (`POST /api/voice/transcribe`) and to Groq (`whisper-large-v3-turbo`, free tier: 100 RPD / 10 RPM / 1,800 ASH / 7,200 ASD; our DB caps guests at 10 and users at 20 clips per 15 minutes) for transcription, and is never stored or logged. If Whisper fails, is rate limited, or is unsupported, Genie falls back to browser Web Speech (Chrome/Edge) and then to typing. Voice never places an order on its own.
 - **No OAuth on `/mcp`.** Access is via revocable Bearer tokens, not an OAuth flow. Group table share links expire after 24 hours.
 - **Email uniqueness is visible.** Signup returns `409 EMAIL_TAKEN`, trading a little enumeration resistance for clear form feedback.
@@ -334,7 +334,7 @@ MIT © 2026 Sarvyagya Prakash. See [LICENSE](LICENSE).
 
 | Document                                                                    | What's inside                                                                                                  |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| [ARCHITECTURE.md](ARCHITECTURE.md)                                          | System diagram, 21-table data model, confirmation gate and failover sequences, key trade-offs, security model. |
+| [ARCHITECTURE.md](ARCHITECTURE.md)                                          | System diagram, 22-table data model, confirmation gate and failover sequences, key trade-offs, security model. |
 | [docs/MCP.md](docs/MCP.md)                                                  | All 12 tools with inputs, outputs and errors; token options and client setup.                                  |
 | [docs/EVALS.md](docs/EVALS.md)                                              | Metric definitions, baseline-to-fix history, Hinglish and 40-intent results.                                   |
 | [docs/PART3_VERIFICATION.md](docs/PART3_VERIFICATION.md)                    | Latest automated and live verification log.                                                                    |
