@@ -697,3 +697,12 @@
 - **How I can check it:** Switch to `proof-board` (`git branch`), run the `curl` test against `/api/eval/token` and `/mcp`, and inspect `git diff --name-only main` (only docs changed).
 - **1 question a judge might ask:** _Why keep the Proof Board purely in the browser calling `/api/eval/token` and `/mcp` instead of adding new backend routes?_
   Because using the exact public endpoints as the grading harness proves the live system works as deployed without adding new server attack surface or modifying any core business logic.
+
+## Proof Board STEP 1 — Pure facts builder, MCP client, attack assertions, and unit tests
+
+- **What:** Added [facts.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/lib/proof/facts.ts), [mcp-client.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/lib/proof/mcp-client.ts), [attacks.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/src/lib/proof/attacks.ts), and unit tests in [proof-logic.test.ts](file:///Users/sarvyagyaprakash/DRIVE/CODE/Twiggy/tests/unit/proof-logic.test.ts).
+- **Why:** Splitting the Proof Board's math, SSE parsing, token masking, and attack checks into pure TypeScript functions lets us unit-test every attack pass and fail path with mocked responses before building any UI.
+- **How it works:** `loadProofFactsFromDisk()` reads `data/restaurants.json` and `data/dishes.json` at build time and pulls out small test fixtures (one dish per safety rule, closed restaurants, 8 injected restaurant ids, 3 injected phrases, and compact allergen dish-id lists). `callMcpTool()` sends stateless `tools/call` POST requests with `Authorization: Bearer <token>` and parses either JSON or `text/event-stream` `data:` lines. Each attack checks real MCP errors and returns a clear verdict.
+- **How I can check it:** Run `npm run test:unit` (all tests in `tests/unit/proof-logic.test.ts` pass) and `env -u DATABASE_URL -u AUTH_SECRET npm run build`.
+- **1 question a judge might ask:** _How does Attack 7 pick the quantities around `₹2,000` without hard-coding numbers that could break?_
+  It calculates `Math.floor(2000 / price)` for the under-limit preview and `Math.floor(2000 / price) + 1` for the over-limit preview directly from the chosen dish's real catalog price.
