@@ -148,7 +148,7 @@ sequenceDiagram
   Orders-->>UI: 201 Order { order_id, status: PLACED } + SSE Tracker Card
 ```
 
-Every order starts with `preview_order`, which snapshots the cart's SHA-256 `cart_hash` into `confirmations` and hides `place_order` from the LLM. Only an explicit click on **Confirm order** (`POST /api/genie/confirm`) or a plain affirmative (`"yes"`, `"haan kar do"`) unlocks `place_order`. Inside the Postgres transaction, `orders.ts` locks the cart `FOR UPDATE`, re-runs all diet/allergen/budget checks, and consumes the confirmation once (`WHERE used_at IS NULL`).
+Every order starts with `preview_order`, which snapshots the cart's SHA-256 `cart_hash` into `confirmations` and hides `place_order` from the LLM. Only an explicit click on **Confirm order** (`POST /api/genie/confirm`) or a plain affirmative (`"yes"`, `"haan kar do"`) enables `place_order`. Inside the Postgres transaction, `orders.ts` locks the cart `FOR UPDATE`, re-runs all diet/allergen/budget checks, and consumes the confirmation once (`WHERE used_at IS NULL`).
 
 ---
 

@@ -85,6 +85,6 @@
 
 ---
 
-## 7. 3-line portal text (507 characters, limit ≤ 600)
+## 7. 3-line portal text (510 characters, limit ≤ 600)
 
 > Twiggy Genie is a food-ordering web app, 12-tool MCP server, and REST API across 6 Indian cities (120 restaurants, 3,000 dishes). Instead of trusting AI prompts, TypeScript and Postgres transactions enforce diets, 7 allergens, per-write budget limits, and a one-time confirmation receipt before any order is placed, with free-tier Gemini/Groq/OpenRouter failover, Quick Order backup, Hinglish, Groq Whisper voice, SSE tracking, and Group Tables. Next, I would move circuit breakers and weather caches to Redis.
