@@ -338,39 +338,39 @@ export function LandingPage() {
     <div ref={rootRef} className="editorial-page min-h-screen">
       {/* 1. Sticky Top Navigation Bar */}
       <header className="sticky top-0 z-40 border-b border-[rgba(42,30,23,0.15)] bg-[#F9C623]/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 lg:grid lg:min-h-[64px] lg:grid-cols-3 lg:px-6 lg:py-2">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 lg:grid lg:min-h-[64px] lg:grid-cols-[1fr_auto_1fr] lg:px-6 lg:py-2">
           {/* Left Zone */}
           <nav
             aria-label="Primary"
-            className="order-2 flex w-full flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[13px] font-medium text-[#2A1E17] lg:order-1 lg:w-auto lg:justify-start"
+            className="order-2 flex w-full flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[13px] font-medium text-[#2A1E17] lg:order-1 lg:w-auto lg:flex-nowrap lg:justify-start lg:gap-x-2.5 xl:gap-x-3.5"
           >
             <Link
               href="/genie"
-              className="inline-flex min-h-[44px] items-center px-1 transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+              className="inline-flex min-h-[44px] items-center px-0.5 whitespace-nowrap transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17] xl:px-1"
             >
               Genie Chat
             </Link>
             <Link
               href="/try"
-              className="inline-flex min-h-[44px] items-center px-1 transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+              className="inline-flex min-h-[44px] items-center px-0.5 whitespace-nowrap transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17] xl:px-1"
             >
               Try Guest
             </Link>
             <Link
               href="/connect"
-              className="inline-flex min-h-[44px] items-center px-1 transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+              className="inline-flex min-h-[44px] items-center px-0.5 whitespace-nowrap transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17] xl:px-1"
             >
               Connect AI
             </Link>
             <Link
               href="/orders"
-              className="inline-flex min-h-[44px] items-center px-1 transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+              className="inline-flex min-h-[44px] items-center px-0.5 whitespace-nowrap transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17] xl:px-1"
             >
               Orders
             </Link>
             <Link
               href="/proof"
-              className="inline-flex min-h-[44px] items-center px-1 transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17]"
+              className="inline-flex min-h-[44px] items-center px-0.5 whitespace-nowrap transition hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2A1E17] xl:px-1"
             >
               Proof Board
             </Link>
@@ -419,7 +419,7 @@ export function LandingPage() {
             </p>
             <h1 className="ed-serif mt-4 text-[clamp(2.9rem,7vw,6.25rem)] leading-[0.98] font-black tracking-tight text-[#2A1E17] italic">
               <span className="sr-only">Twiggy Genie — </span>
-              Crave it. Say it. Confirm it.
+              Ask in plain words. Confirm before it’s ordered.
             </h1>
             <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed font-medium text-[#4E3B30] sm:text-lg">
               &ldquo;Spicy veg under ₹300, no peanuts, arrives in 30 minutes.&rdquo;
